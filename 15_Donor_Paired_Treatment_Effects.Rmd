@@ -1,0 +1,318 @@
+---
+title: "AML PDX: Donor-Aware Treatment Effects"
+author: "Sibgha Mubeen"
+---
+
+# Purpose
+
+compares treated and control samples within each donor and timepoint. It uses sample-level means rather than treating every cell as an independent replicate. Positive differences mean higher scores in treated samples; negative differences mean lower scores in treated samples.
+
+# 1. Load inputs and prepare analysis table
+
+This chunk loads and matches per-cell scores and metadata. It uses the project’s existing score and metadata files and saves results to the integrated-results folder.
+
+```{r setup, message=FALSE, warning=FALSE}
+# This chunk defines the project paths and loads the packages used below.
+# Its output is the confirmed input/output locations for this analysis.
+project_dir <- path.expand("~/Documents/AML_scRNA")
+integrated_dir <- file.path(project_dir, "LSC_Senescence_Integrated_Results")
+results_dir <- file.path(integrated_dir, "results")
+plots_dir <- file.path(integrated_dir, "plots")
+dir.create(results_dir, recursive = TRUE, showWarnings = FALSE)
+dir.create(plots_dir, recursive = TRUE, showWarnings = FALSE)
+
+required_packages <- c("ggplot2", "dplyr", "tidyr", "readr", "stringr")
+missing_packages <- required_packages[!vapply(required_packages, requireNamespace, logical(1), quietly = TRUE)]
+if (length(missing_packages)) {
+  stop("Install these packages before knitting: ", paste(missing_packages, collapse = ", "))
+}
+library(ggplot2)
+library(dplyr)
+library(tidyr)
+library(readr)
+library(stringr)
+
+scores_path <- file.path(project_dir, "biological_program_analysis", "primary_cell_signature_scores.csv")
+metadata_path <- file.path(project_dir, "PDX", "GSE185834_PDX_metadata.rds")
+if (!file.exists(scores_path)) stop("Could not find score input: ", scores_path)
+if (!file.exists(metadata_path)) stop("Could not find metadata input: ", metadata_path)
+
+scores_raw <- readr::read_csv(scores_path, show_col_types = FALSE)
+metadata_raw <- readRDS(metadata_path)
+
+# Standardize likely score-column names while preserving the source columns.
+if (!"cell_id" %in% names(scores_raw)) {
+  scores_raw$cell_id <- rownames(scores_raw)
+}
+if (is.null(scores_raw$cell_id) || all(is.na(scores_raw$cell_id))) {
+  stop("Score table must contain a cell_id column or cell IDs as row names.")
+}
+if (!"LSC_score" %in% names(scores_raw)) {
+  candidate <- intersect(c("score_126High", "mean_LSC_score", "LSC_signature_score"), names(scores_raw))
+  if (length(candidate)) scores_raw$LSC_score <- scores_raw[[candidate[1]]]
+}
+if (!"senescence_score" %in% names(scores_raw)) {
+  candidate <- intersect(c("mean_senescence_score", "score_senescence", "senescence_signature_score"), names(scores_raw))
+  if (length(candidate)) scores_raw$senescence_score <- scores_raw[[candidate[1]]]
+}
+if (!all(c("LSC_score", "senescence_score") %in% names(scores_raw))) {
+  stop("Could not identify LSC_score and senescence_score in primary_cell_signature_scores.csv. Found columns: ",
+       paste(names(scores_raw), collapse = ", "))
+}
+
+# Metadata row names in this project contain the cell identifiers.
+metadata <- as.data.frame(metadata_raw)
+metadata$cell_id <- rownames(metadata)
+if (is.null(metadata$cell_id) || anyNA(metadata$cell_id)) {
+  stop("Metadata row names could not be used as cell IDs.")
+}
+# Resolve sample and annotation columns from known metadata conventions.
+pick_column <- function(data, candidates, required = TRUE) {
+  found <- candidates[candidates %in% names(data)]
+  if (length(found)) return(found[1])
+  if (required) stop("Could not find any expected column: ", paste(candidates, collapse = ", "))
+  NA_character_
+}
+sample_col <- pick_column(metadata, c("sample_id", "orig.ident", "sample"))
+donor_col <- pick_column(metadata, c("donor", "RNA_DonorID", "DonorID"), required = FALSE)
+condition_col <- pick_column(metadata, c("condition", "RNA_Condition", "Condition"), required = FALSE)
+timepoint_col <- pick_column(metadata, c("timepoint", "RNA_Timepoint", "Timepoint"), required = FALSE)
+annotation_col <- pick_column(metadata, c("SingleR_NovershternHematopoieticData_labels",
+                                           "SingleRrefined_NovershternHematopoieticData_labels",
+                                           "SingleR_labels", "cell_type"), required = FALSE)
+
+meta <- tibble(
+  cell_id = as.character(metadata$cell_id),
+  sample_id = as.character(metadata[[sample_col]]),
+  donor = if (!is.na(donor_col)) as.character(metadata[[donor_col]]) else NA_character_,
+  condition = if (!is.na(condition_col)) as.character(metadata[[condition_col]]) else NA_character_,
+  timepoint = if (!is.na(timepoint_col)) as.character(metadata[[timepoint_col]]) else NA_character_,
+  cell_type = if (!is.na(annotation_col)) as.character(metadata[[annotation_col]]) else "Annotation unavailable"
+)
+# Make sample IDs consistent with score table IDs where a sample prefix is embedded in the cell ID.
+meta <- meta %>%
+  mutate(sample_id = if_else(is.na(sample_id) | sample_id == "",
+                             str_extract(cell_id, "^(M[0-9]+)"), sample_id))
+score_cols <- scores_raw %>%
+  transmute(cell_id = as.character(cell_id),
+            LSC_score = as.numeric(LSC_score),
+            senescence_score = as.numeric(senescence_score))
+analysis_cells <- score_cols %>%
+  inner_join(meta, by = "cell_id") %>%
+  filter(is.finite(LSC_score), is.finite(senescence_score))
+
+if (!nrow(analysis_cells)) {
+  stop("No matched cells after joining score and metadata cell IDs. Inspect cell_id formats before proceeding.")
+}
+cat("Matched cells:", nrow(analysis_cells), "\n")
+cat("Samples:", n_distinct(analysis_cells$sample_id), "\n")
+cat("Donors:", n_distinct(analysis_cells$donor, na.rm = TRUE), "\n")
+```
+
+
+# 2. Summarize each sample
+
+This chunk produces one row per sample with sample identity, donor, condition, timepoint, cell count, and average scores. These are the values used for donor-aware comparisons.
+
+```{r sample-summary}
+sample_summary <- analysis_cells %>%
+  filter(!is.na(sample_id), !is.na(donor), !is.na(condition), !is.na(timepoint)) %>%
+  group_by(sample_id, donor, condition, timepoint) %>%
+  summarise(
+    n_cells = n(),
+    mean_LSC_score = mean(LSC_score),
+    median_LSC_score = median(LSC_score),
+    mean_senescence_score = mean(senescence_score),
+    median_senescence_score = median(senescence_score),
+    .groups = "drop"
+  )
+
+write_csv(sample_summary, file.path(results_dir, "15_Sample_Level_Score_Summary.csv"))
+print(sample_summary, n = 50)
+```
+
+# 3. Pair treated and control conditions within donor and timepoint
+
+This chunk first averages sample-level means within each donor, timepoint, and condition. This is necessary because some donor-condition groups contain more than one sample. It then calculates treated-minus-control differences and records which groups have both conditions.
+
+```{r paired-differences}
+donor_condition_summary <- sample_summary %>%
+  group_by(donor, timepoint, condition) %>%
+  summarise(
+    n_samples = n_distinct(sample_id),
+    total_cells = sum(n_cells),
+    mean_LSC_score = mean(mean_LSC_score),
+    mean_senescence_score = mean(mean_senescence_score),
+    .groups = "drop"
+  )
+
+wide_summary <- donor_condition_summary %>%
+  select(donor, timepoint, condition, n_samples, total_cells,
+         mean_LSC_score, mean_senescence_score) %>%
+  pivot_wider(
+    names_from = condition,
+    values_from = c(n_samples, total_cells, mean_LSC_score, mean_senescence_score),
+    names_sep = "__"
+  )
+
+needed_cols <- c("mean_LSC_score__Treated", "mean_LSC_score__Control",
+                 "mean_senescence_score__Treated", "mean_senescence_score__Control")
+if (!all(needed_cols %in% names(wide_summary))) {
+  stop("Expected condition labels 'Treated' and 'Control' were not both found. Observed: ",
+       paste(unique(sample_summary$condition), collapse = ", "))
+}
+
+paired_differences <- wide_summary %>%
+  mutate(
+    has_control = !is.na(mean_LSC_score__Control),
+    has_treated = !is.na(mean_LSC_score__Treated),
+    complete_pair = has_control & has_treated,
+    treated_minus_control_LSC = if_else(complete_pair,
+      mean_LSC_score__Treated - mean_LSC_score__Control, NA_real_),
+    treated_minus_control_senescence = if_else(complete_pair,
+      mean_senescence_score__Treated - mean_senescence_score__Control, NA_real_)
+  ) %>%
+  arrange(donor, timepoint)
+
+write_csv(donor_condition_summary, file.path(results_dir, "15_Donor_Timepoint_Condition_Summary.csv"))
+write_csv(paired_differences, file.path(results_dir, "15_Donor_Timepoint_Treated_Minus_Control_Differences.csv"))
+print(paired_differences, n = 50)
+```
+
+# 4. Summarize consistency across donors
+
+This chunk reports how many complete donor/timepoint pairs are available, the median and range of paired differences, and the direction of the difference. With four donors, these summaries are more informative than treating thousands of cells as independent replicates.
+
+```{r donor-summary}
+donor_effect_summary <- paired_differences %>%
+  filter(complete_pair) %>%
+  group_by(timepoint) %>%
+  summarise(
+    n_donor_pairs = n_distinct(donor),
+    median_LSC_difference = median(treated_minus_control_LSC),
+    min_LSC_difference = min(treated_minus_control_LSC),
+    max_LSC_difference = max(treated_minus_control_LSC),
+    donors_LSC_increased = sum(treated_minus_control_LSC > 0),
+    median_senescence_difference = median(treated_minus_control_senescence),
+    min_senescence_difference = min(treated_minus_control_senescence),
+    max_senescence_difference = max(treated_minus_control_senescence),
+    donors_senescence_increased = sum(treated_minus_control_senescence > 0),
+    .groups = "drop"
+  )
+
+write_csv(donor_effect_summary, file.path(results_dir, "15_Donor_Aware_Treatment_Effect_Summary.csv"))
+print(donor_effect_summary)
+```
+
+# 5. Plot paired differences
+
+This chunk saves a donor/timepoint plot of the two score differences. The zero line indicates no treated-control difference.
+
+```{r paired-difference-plot, fig.width=10, fig.height=6}
+plot_data <- paired_differences %>%
+  filter(complete_pair) %>%
+  select(donor, timepoint, treated_minus_control_LSC, treated_minus_control_senescence) %>%
+  pivot_longer(
+    cols = starts_with("treated_minus_control_"),
+    names_to = "program",
+    values_to = "difference"
+  ) %>%
+  mutate(program = recode(program,
+    treated_minus_control_LSC = "LSC-like",
+    treated_minus_control_senescence = "Senescence-associated"))
+
+p <- ggplot(plot_data, aes(x = donor, y = difference, color = timepoint, shape = timepoint)) +
+  geom_hline(yintercept = 0, linetype = 2) +
+  geom_point(size = 3.5, position = position_dodge(width = 0.35)) +
+  facet_wrap(~program, scales = "free_y") +
+  labs(title = "Treated-minus-control score differences by donor",
+       subtitle = "Each point = one donor (mean of its control and treated samples)",
+       caption = "Diagnosis: 3 donor pairs. Relapse: 1 donor pair (PT03), descriptive only.",
+       x = "Donor", y = "Treated minus control score",
+       color = "Timepoint", shape = "Timepoint") +
+  theme_bw()
+ggsave(file.path(plots_dir, "15_Donor_Aware_Treatment_Effects.png"), p, width = 10, height = 6, dpi = 300)
+p
+```
+
+
+```{r delta_lsc_vs_senescence, fig.width=7, fig.height=5}
+# Compare treatment-related changes in the two biological programs.
+delta_relationship <- paired_differences %>%
+  filter(complete_pair) %>%
+  mutate(
+    donor_timepoint = paste(donor, timepoint, sep = " - ")
+  )
+
+if (nrow(delta_relationship) == 0) {
+  stop("No complete donor-timepoint pairs available for the delta relationship plot.")
+}
+
+p_delta <- ggplot(
+  delta_relationship,
+  aes(
+    x = treated_minus_control_LSC,
+    y = treated_minus_control_senescence,
+    color = timepoint
+  )
+) +
+  geom_hline(yintercept = 0, linetype = "dashed", color = "grey50") +
+  geom_vline(xintercept = 0, linetype = "dashed", color = "grey50") +
+  geom_point(size = 3.5) +
+  geom_text(
+    aes(label = donor),
+    nudge_y = 0.001,
+    size = 3,
+    show.legend = FALSE
+  ) +
+  labs(
+    title = "Relationship Between Treatment-Related Changes",
+    subtitle = "Each point represents one donor-timepoint pair",
+    x = "Change in LSC-like score (Treated - Control)",
+    y = "Change in senescence-associated score (Treated - Control)",
+    color = "Timepoint"
+  ) +
+  theme_bw()
+
+ggsave(
+  file.path(plots_dir, "15_Delta_LSC_vs_Senescence.png"),
+  p_delta,
+  width = 8,
+  height = 6,
+  dpi = 300
+)
+
+p_delta
+```
+
+# 6. Individual samples within each donor
+
+The plot above uses donor means. This chunk shows every sample (two control and two treated per donor), with a line through each donor's control and treated means. If the two samples in a group sit close together, the donor-level difference is not driven by a single sample.
+
+```{r paired-sample-plot, fig.width=10, fig.height=6}
+sample_plot_data <- sample_summary %>%
+  mutate(condition = factor(condition, levels = c("Control", "Treated"))) %>%
+  pivot_longer(cols = c(mean_LSC_score, mean_senescence_score),
+               names_to = "program", values_to = "score") %>%
+  mutate(program = recode(program,
+    mean_LSC_score = "LSC-like",
+    mean_senescence_score = "Senescence-associated"))
+
+group_means <- sample_plot_data %>%
+  group_by(donor, timepoint, condition, program) %>%
+  summarise(score = mean(score), .groups = "drop")
+
+p_paired <- ggplot(sample_plot_data, aes(x = condition, y = score, color = donor)) +
+  geom_line(data = group_means, aes(group = donor), linewidth = 0.9) +
+  geom_point(aes(shape = timepoint), size = 3, alpha = 0.85,
+             position = position_jitter(width = 0.05, height = 0, seed = 1)) +
+  facet_wrap(~program, scales = "free_y") +
+  labs(title = "Sample-level scores: control vs treated within each donor",
+       subtitle = "Each point = one sample; line joins the donor's group means",
+       x = NULL, y = "Mean score per sample", color = "Donor", shape = "Timepoint") +
+  theme_bw()
+
+ggsave(file.path(plots_dir, "15_Paired_Samples_by_Donor.png"),
+       p_paired, width = 10, height = 6, dpi = 300)
+p_paired
+```

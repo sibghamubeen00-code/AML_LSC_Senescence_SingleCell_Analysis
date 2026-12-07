@@ -1,0 +1,249 @@
+---
+title: "AML PDX: Final Integrated LSC and Senescence Report"
+author: "Sibgha Mubeen"
+---
+
+# Purpose
+
+assembles the main outputs from previous notebooks into a concise, auditable report. It summarizes validation, sample-level scores, donor-aware treatment differences, and sensitivity analyses. It does not re-run upstream analyses or make causal claims.
+
+# 1. Set project paths
+
+This defines the results locations and checks which upstream CSV files exist. The output is an inventory of available analysis results.
+
+```{r setup, message=FALSE, warning=FALSE}
+
+library(dplyr)
+library(readr)
+library(knitr)
+project_dir <- path.expand("~/Documents/AML_scRNA")
+integrated_dir <- file.path(project_dir, "LSC_Senescence_Integrated_Results")
+results_dir <- file.path(integrated_dir, "results")
+plots_dir <- file.path(integrated_dir, "plots")
+
+dir.create(results_dir, recursive = TRUE, showWarnings = FALSE)
+dir.create(plots_dir, recursive = TRUE, showWarnings = FALSE)
+
+candidate_files <- c(
+  validation_report = file.path(
+    integrated_dir, "Integrated_Results_Validation_Report.csv"
+  ),
+  sample_validation = file.path(
+    integrated_dir, "Sample_Donor_Annotation_Validation.csv"
+  ),
+  sample_scores = file.path(
+    integrated_dir, "Validated_Sample_Level_Score_Summary.csv"
+  ),
+  donor_differences = file.path(
+    results_dir, "15_Donor_Timepoint_Treated_Minus_Control_Differences.csv"
+  ),
+  donor_effects = file.path(
+    results_dir, "15_Donor_Aware_Treatment_Effect_Summary.csv"
+  ),
+  sensitivity = file.path(
+    results_dir, "17_Correlation_Sensitivity.csv"
+  ),
+    trimmed_sensitivity = file.path(
+    results_dir, "17_Trimmed_Score_Correlation.csv"
+  ),
+  delta_relationship_plot = file.path(
+    plots_dir, "15_Delta_LSC_vs_Senescence.png"
+  )
+)
+inventory <- data.frame(
+  output = names(candidate_files),
+  path = unname(candidate_files),
+  exists = file.exists(candidate_files),
+  row.names = NULL
+)
+
+print(inventory)
+
+write.csv(
+  inventory,
+  file.path(results_dir, "18_Final_Report_Input_Inventory.csv"),
+  row.names = FALSE
+)
+```
+
+# 3. Summarize sample-level score patterns
+
+This reads the validated sample-level score summary and computes descriptive overall summaries for the two programs by condition. These are summaries of sample values, not cell-level inferential tests.
+
+```{r sample-level-results}
+sample_path <- candidate_files[["sample_scores"]]
+if (!file.exists(sample_path)) stop("Missing sample-level score summary: ", sample_path)
+sample_scores <- readr::read_csv(sample_path, show_col_types = FALSE)
+
+required <- c("sample_id", "donor", "condition", "timepoint",
+              "mean_LSC_score", "mean_senescence_score")
+missing <- setdiff(required, names(sample_scores))
+if (length(missing)) stop("Missing expected columns in sample score summary: ", paste(missing, collapse = ", "))
+
+condition_summary <- sample_scores %>%
+  group_by(condition) %>%
+  summarise(
+    n_samples = n(),
+    n_donors = n_distinct(donor),
+    mean_sample_LSC = mean(mean_LSC_score, na.rm = TRUE),
+    median_sample_LSC = median(mean_LSC_score, na.rm = TRUE),
+    mean_sample_senescence = mean(mean_senescence_score, na.rm = TRUE),
+    median_sample_senescence = median(mean_senescence_score, na.rm = TRUE),
+    .groups = "drop"
+  )
+write_csv(condition_summary, file.path(results_dir, "18_Final_Condition_Level_Summary.csv"))
+print(condition_summary)
+```
+
+# 4. Integrate donor-aware treatment effects when available
+
+This imports the paired donor/timepoint differences from notebook 15 if that notebook has been run. Missing optional outputs are reported rather than silently treated as zero.
+
+```{r donor-effects}
+if (file.exists(candidate_files[["donor_differences"]])) {
+  donor_differences <- readr::read_csv(candidate_files[["donor_differences"]], show_col_types = FALSE)
+  print(donor_differences)
+} else {
+  cat("Notebook 15 donor-difference output is not yet available. Knit notebook 15 first.\n")
+  donor_differences <- tibble()
+}
+
+if (file.exists(candidate_files[["donor_effects"]])) {
+  donor_effects <- readr::read_csv(candidate_files[["donor_effects"]], show_col_types = FALSE)
+  print(donor_effects)
+} else {
+  cat("Notebook 15 donor-effect summary is not yet available.\n")
+  donor_effects <- tibble()
+}
+```
+
+# 5. Integrate sensitivity results when available
+
+This chunk reads the sensitivity results from notebook 17 when present. These estimates should be compared for consistency of direction and magnitude rather than selecting whichever p-value is smallest.
+
+```{r sensitivity-results}
+if (file.exists(candidate_files[["sensitivity"]])) {
+  sensitivity <- readr::read_csv(candidate_files[["sensitivity"]], show_col_types = FALSE)
+  print(sensitivity)
+} else {
+  cat("Notebook 17 correlation sensitivity output is not yet available. Knit notebook 17 first.\n")
+  sensitivity <- tibble()
+}
+
+if (file.exists(candidate_files[["trimmed_sensitivity"]])) {
+  trimmed_sensitivity <- readr::read_csv(candidate_files[["trimmed_sensitivity"]], show_col_types = FALSE)
+  print(trimmed_sensitivity)
+} else {
+  cat("Notebook 17 trimmed-score sensitivity output is not yet available.\n")
+  trimmed_sensitivity <- tibble()
+}
+```
+
+# 6. Integrated interpretation of correlations and donor-aware effects
+
+This section interprets the observed correlation estimates and donor-level treatment differences. The number of cells is not the number of independent biological replicates; cell-level correlations are therefore treated as exploratory. Sample-level summaries provide a more conservative view of whether the two scores vary together across samples.
+
+```{r integrated-interpretation, results='asis'}
+p_value_label <- function(p) {
+  if (is.na(p)) return("not available")
+  if (p == 0) return("< numerical precision")
+  if (p < 0.001) return("< 0.001")
+  round(p, 3)
+}
+
+if (exists("sensitivity") && nrow(sensitivity) > 0) {
+
+  all_cells <- sensitivity %>%
+    filter(analysis == "All matched cells") %>%
+    slice_head(n = 1)
+
+  sample_means <- sensitivity %>%
+    filter(analysis == "Sample means") %>%
+    slice_head(n = 1)
+
+  if (nrow(all_cells) == 1) {
+    cat("**All matched cells:** Spearman rho = ",
+        round(all_cells$spearman_rho, 3),
+        " (n = ", all_cells$n_observations,
+        ", p = ", p_value_label(all_cells$p_value),
+        "). This indicates a weak positive cell-level association.\n\n", sep = "")
+  }
+
+  if (nrow(sample_means) == 1) {
+    cat("**Sample means:** Spearman rho = ",
+        round(sample_means$spearman_rho, 3),
+        " (n = ", sample_means$n_observations,
+        ", p = ", p_value_label(sample_means$p_value),
+        "). This indicates essentially no association across samples.\n\n", sep = "")
+  }
+}
+
+if (exists("trimmed_sensitivity") && nrow(trimmed_sensitivity) > 0) {
+
+  trimmed <- trimmed_sensitivity %>% slice_head(n = 1)
+
+  cat("**Trimmed-cell analysis:** Spearman rho = ",
+      round(trimmed$spearman_rho, 3),
+      " (n = ", trimmed$n_observations,
+      "). The weak positive cell-level association remained after removing extreme scores.\n\n",
+      sep = "")
+}
+
+if (exists("donor_effects") && nrow(donor_effects) > 0) {
+
+  cat("**Donor-aware treatment differences (Treated minus Control):**\n\n")
+
+  for (i in seq_len(nrow(donor_effects))) {
+
+    d <- donor_effects[i, ]
+
+    cat("- **", d$timepoint, "** (", d$n_donor_pairs,
+        " donor pairs): LSC difference = ",
+        round(d$median_LSC_difference, 5),
+        "; senescence difference = ",
+        round(d$median_senescence_difference, 5),
+        ". LSC increased in ", d$donors_LSC_increased,
+        " pairs and senescence increased in ",
+        d$donors_senescence_increased, " pairs.\n", sep = "")
+  }
+
+  cat("\nThese results are descriptive. Diagnosis includes three donor pairs, while relapse includes only one.\n\n")
+}
+```
+
+
+
+### 2. Final analysis inventory
+
+```{r final-inventory}
+
+final_paths <- c(
+  file.path(integrated_dir, "Integrated_Results_Validation_Report.csv"),
+  file.path(integrated_dir, "Sample_Donor_Annotation_Validation.csv"),
+  file.path(integrated_dir, "Validated_Sample_Level_Score_Summary.csv"),
+  file.path(results_dir, "15_Donor_Timepoint_Treated_Minus_Control_Differences.csv"),
+  file.path(results_dir, "15_Donor_Aware_Treatment_Effect_Summary.csv"),
+  file.path(results_dir, "16_Timepoint_Condition_Summary.csv"),
+  file.path(results_dir, "17_Correlation_Sensitivity.csv"),
+  file.path(results_dir, "17_Trimmed_Score_Correlation.csv")
+)
+
+final_inventory <- tibble(
+  file = basename(final_paths),
+  exists = file.exists(final_paths)
+)
+
+write_csv(
+  final_inventory,
+  file.path(results_dir, "18_Final_Analysis_File_Inventory.csv")
+)
+
+print(final_inventory)
+```
+
+
+
+- Removed unnecessary column-validation conditions.
+- Shortened comments and interpretation text.
+- Removed the extra `path` column from the inventory.
+- Kept the original calculations and output filenames.

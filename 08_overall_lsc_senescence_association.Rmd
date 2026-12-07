@@ -1,0 +1,275 @@
+---
+title: "AML PDX: Overall LSC and Senescence Signature Association"
+author: "Sibgha Mubeen"
+---
+
+# Purpose
+
+Evaluate whether cells with higher LSC-associated signature scores also tend to have higher senescence-associated scores. The primary analysis is a per-cell scatter plot and Spearman association. Sample-level summaries are supplementary.
+
+**Important:** cells from the same sample/donor are not independent biological replicates. The pooled cell-level correlation is descriptive; its p-value must not be treated as independent-replicate evidence. Signature scores reflect expression programs, not proof of functional leukemia stemness or cellular senescence.
+
+# 1. Load data and check columns
+
+```{r setup}
+project_dir <- path.expand("~/Documents/AML_scRNA")
+analysis_dir <- file.path(project_dir, "biological_program_analysis")
+plot_dir <- file.path(analysis_dir, "plots")
+dir.create(analysis_dir, recursive = TRUE, showWarnings = FALSE)
+dir.create(plot_dir, recursive = TRUE, showWarnings = FALSE)
+
+score_file <- file.path(analysis_dir, "primary_cell_signature_scores.csv")
+stopifnot(file.exists(score_file))
+scores <- read.csv(score_file, stringsAsFactors = FALSE)
+
+required_columns <- c(
+  "cell_id", "sample_id", "donor", "condition", "timepoint",
+  "LSC_score", "senescence_score"
+)
+missing_columns <- setdiff(required_columns, names(scores))
+if (length(missing_columns) > 0) {
+  stop("Missing required columns: ", paste(missing_columns, collapse = ", "))
+}
+
+str(scores)
+summary(scores[, c("LSC_score", "senescence_score")])
+```
+
+# 2. Check missing values and score ranges
+
+```{r score-checks}
+score_checks <- data.frame(
+  metric = c("number_of_cells", "missing_LSC_score", "missing_senescence_score",
+             "unique_samples", "unique_donors"),
+  value = c(
+    nrow(scores),
+    sum(is.na(scores$LSC_score)),
+    sum(is.na(scores$senescence_score)),
+    length(unique(scores$sample_id)),
+    length(unique(scores$donor))
+  )
+)
+score_checks
+write.csv(
+  score_checks,
+  file.path(analysis_dir, "overall_score_data_checks.csv"),
+  row.names = FALSE
+)
+```
+
+# 3. Per-cell scatter plot
+
+```{r per-cell-plot, fig.width=8, fig.height=6}
+if (!requireNamespace("ggplot2", quietly = TRUE)) {
+  stop("Install ggplot2 first with install.packages('ggplot2').")
+}
+library(ggplot2)
+
+plot_cells <- scores[
+  complete.cases(scores[, c("LSC_score", "senescence_score")]), ]
+
+
+
+p_cells <- ggplot(
+  plot_cells,
+  aes(
+    x = LSC_score,
+    y = senescence_score,
+    colour = LSC_score
+  )
+) +
+  geom_point(alpha = 0.45, size = 0.7) +
+  scale_colour_gradient(
+    low = "lightblue",
+    high = "darkblue",
+    name = "LSC score"
+  ) +
+  geom_smooth(
+    aes(x = LSC_score, y = senescence_score),
+    method = "lm",
+    formula = y ~ x,
+    se = FALSE,
+    colour = "red",
+    linewidth = 1
+  ) +
+  labs(
+    title = "LSC-associated vs Senescence-associated Expression",
+    subtitle = "Each point represents one AML PDX cell",
+    x = "LSC-associated signature score",
+    y = "Senescence-associated signature score"
+  ) +
+  theme_classic(base_size = 13) +
+  theme(
+    plot.title = element_text(face = "bold"),
+    legend.position = "right"
+  )
+
+print(p_cells)
+
+ggsave(
+  file.path(
+    plot_dir,
+    "LSC_vs_senescence_cell_scatter_coloured.png"
+  ),
+  p_cells,
+  width = 8,
+  height = 6,
+  dpi = 300
+)
+
+ggsave(
+  file.path(plot_dir, "LSC_vs_senescence_cell_scatter_updated.png"),
+  p_cells, width = 8, height = 6, dpi = 300
+)
+```
+
+# 4. Spearman correlation across cells
+
+Spearman correlation describes whether higher values of one score tend to accompany higher values of the other. A positive value indicates a positive monotonic relationship; a value near zero indicates little monotonic association.
+
+```{r pooled-correlation}
+cell_test <- cor.test(
+  plot_cells$LSC_score,
+  plot_cells$senescence_score,
+  method = "spearman",
+  exact = FALSE
+)
+
+cell_result <- data.frame(
+  analysis = "Pooled cells (descriptive; cells are nested)",
+  n_cells = nrow(plot_cells),
+  spearman_rho = unname(cell_test$estimate),
+  p_value = cell_test$p.value
+)
+
+cell_result
+write.csv(
+  cell_result,
+  file.path(analysis_dir, "overall_per_cell_spearman.csv"),
+  row.names = FALSE
+)
+```
+
+# 5. Supplementary sample-level summaries
+
+The 16 sample means are useful for checking whether the trend across cells is also visible across samples. Samples still come from only four donors, and donor/timepoint structure limits inference.
+
+```{r sample-summary}
+sample_means <- aggregate(
+  cbind(LSC_score, senescence_score) ~ sample_id + donor + condition + timepoint,
+  data = plot_cells,
+  FUN = mean
+)
+
+sample_counts <- aggregate(
+  cell_id ~ sample_id,
+  data = plot_cells,
+  FUN = length
+)
+names(sample_counts)[2] <- "n_cells"
+sample_means <- merge(sample_means, sample_counts, by = "sample_id", all.x = TRUE)
+
+sample_test <- cor.test(
+  sample_means$LSC_score,
+  sample_means$senescence_score,
+  method = "spearman",
+  exact = FALSE
+)
+
+sample_result <- data.frame(
+  analysis = "Sample means (supplementary; 16 samples)",
+  n_samples = nrow(sample_means),
+  spearman_rho = unname(sample_test$estimate),
+  p_value = sample_test$p.value
+)
+
+sample_means
+sample_result
+
+write.csv(
+  sample_means,
+  file.path(analysis_dir, "LSC_senescence_sample_means.csv"),
+  row.names = FALSE
+)
+write.csv(
+  sample_result,
+  file.path(analysis_dir, "LSC_senescence_sample_mean_spearman.csv"),
+  row.names = FALSE
+)
+```
+
+
+```{r sample-plot, fig.width=8, fig.height=6}
+p_samples <- ggplot(
+  sample_means,
+  aes(
+    x = LSC_score,
+    y = senescence_score,
+    label = sample_id,
+    colour = condition
+  )
+) +
+  geom_point(size = 3) +
+  geom_text(
+    nudge_y = 0.01,
+    check_overlap = TRUE,
+    size = 3,
+    show.legend = FALSE
+  ) +
+  geom_smooth(
+    aes(x = LSC_score, y = senescence_score),
+    method = "lm",
+    formula = y ~ x,
+    se = FALSE,
+    colour = "black",
+    linewidth = 0.8,
+    inherit.aes = FALSE
+  ) +
+  scale_colour_manual(
+    values = c(
+      "Control" = "steelblue",
+      "Treated" = "tomato"
+    ),
+    name = "Condition"
+  ) +
+  labs(
+    title = "Mean Signature Scores by Sample",
+    subtitle = "Each point represents one sample",
+    x = "Mean LSC-associated score",
+    y = "Mean senescence-associated score"
+  ) +
+  theme_classic(base_size = 12) +
+  theme(
+    plot.title = element_text(face = "bold"),
+    legend.position = "right"
+  )
+
+print(p_samples)
+
+ggsave(
+  file.path(
+    plot_dir,
+    "LSC_vs_senescence_sample_means_coloured.png"
+  ),
+  p_samples,
+  width = 8,
+  height = 6,
+  dpi = 300
+)
+```
+
+
+# 6. Report the results cautiously
+
+```{r interpretation}
+cat(
+  "Pooled cell-level Spearman rho =", round(unname(cell_test$estimate), 3),
+  "; p-value =", format.pval(cell_test$p.value, digits = 3), "\n"
+)
+cat(
+  "Sample-mean Spearman rho =", round(unname(sample_test$estimate), 3),
+  "; p-value =", format.pval(sample_test$p.value, digits = 3), "\n"
+)
+```
+
+Interpret the effect size and scatter plot together. Do not use the pooled cell-level p-value as proof of a population-wide biological effect because cells are nested within samples and donors. The population-stratified analysis is in Notebook 09.

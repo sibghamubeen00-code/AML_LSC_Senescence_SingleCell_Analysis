@@ -1,0 +1,310 @@
+---
+title: "Create Matched AML PDX Datasets"
+author: "Sibgha Mubeen"
+---
+
+# Purpose
+
+Create one matched dataset per PDX sample from the supplied 10x-format matrix, feature, barcode, and metadata files. This notebook stops if it cannot unambiguously identify a sample's three input files. It does not filter cells.
+
+# 1. Setup
+
+```{r setup, message=FALSE, warning=FALSE}
+if (!requireNamespace("Matrix", quietly = TRUE)) {
+  stop("Install the Matrix package before continuing.")
+}
+
+project_dir <- path.expand("~/Documents/AML_scRNA")
+pdx_dir <- file.path(project_dir, "PDX")
+extract_dir <- file.path(pdx_dir, "GSE185834_extracted")
+matched_dir <- file.path(project_dir, "matched_data")
+dir.create(matched_dir, recursive = TRUE, showWarnings = FALSE)
+
+metadata_candidates <- c(
+  file.path(pdx_dir, "GSE185834_PDX_metadata.rds"),
+  file.path(pdx_dir, "GSE185834_PDX_metadata.rds.gz")
+)
+metadata_file <- metadata_candidates[file.exists(metadata_candidates)][1]
+if (is.na(metadata_file)) stop("Metadata RDS not found in PDX folder.")
+
+if (grepl("\\.gz$", metadata_file, ignore.case = TRUE)) {
+  con <- gzfile(metadata_file, "rb")
+  metadata <- readRDS(con)
+  close(con)
+} else {
+  metadata <- readRDS(metadata_file)
+}
+metadata <- as.data.frame(metadata)
+
+expected_samples <- c(
+  "M52", "M53", "M54", "M55",
+  "M60", "M61", "M62", "M63",
+  "M68", "M69", "M70", "M71",
+  "M76", "M77", "M78", "M79"
+)
+```
+
+# 2. Locate 10x files
+
+```{r locate}
+matrix_files <- list.files(pdx_dir, pattern = "matrix\\.mtx(\\.gz)?$",
+                           recursive = TRUE, full.names = TRUE, ignore.case = TRUE)
+feature_files <- list.files(pdx_dir, pattern = "(features|genes)\\.tsv(\\.gz)?$",
+                            recursive = TRUE, full.names = TRUE, ignore.case = TRUE)
+barcode_files <- list.files(pdx_dir, pattern = "barcodes\\.tsv(\\.gz)?$",
+                            recursive = TRUE, full.names = TRUE, ignore.case = TRUE)
+
+if (!length(matrix_files) || !length(feature_files) || !length(barcode_files)) {
+  stop("Matrix/features/barcodes files not found. Run 02_prepare_pdx_inputs.Rmd first.")
+}
+
+# Determine sample ID from the filename or its parent directory.
+sample_from_path <- function(path) {
+  parts <- strsplit(normalizePath(path, mustWork = FALSE), .Platform$file.sep)[[1]]
+  candidates <- unique(unlist(regmatches(parts, gregexpr("M(52|53|54|55|60|61|62|63|68|69|70|71|76|77|78|79)", parts))))
+  candidates <- intersect(candidates, expected_samples)
+  if (length(candidates) == 1) candidates else NA_character_
+}
+
+file_table <- data.frame(
+  path = c(matrix_files, feature_files, barcode_files),
+  type = c(rep("matrix", length(matrix_files)),
+           rep("features", length(feature_files)),
+           rep("barcodes", length(barcode_files))),
+  stringsAsFactors = FALSE
+)
+file_table$sample_id <- vapply(file_table$path, sample_from_path, character(1))
+file_table
+```
+
+# 3. Match matrix columns to metadata
+
+```{r matching}
+required_fields <- c("orig.ident", "RNA_DonorID", "RNA_Condition", "RNA_Timepoint")
+missing_fields <- setdiff(required_fields, names(metadata))
+if (length(missing_fields)) stop("Metadata missing: ", paste(missing_fields, collapse = ", "))
+
+read_table_auto <- function(path) {
+  con <- if (grepl("\\.gz$", path, ignore.case = TRUE)) gzfile(path, "rt") else file(path, "rt")
+  on.exit(close(con))
+  read.delim(con, header = FALSE, stringsAsFactors = FALSE, check.names = FALSE)
+}
+
+read_mtx_auto <- function(path) {
+  con <- if (grepl("\\.gz$", path, ignore.case = TRUE)) gzfile(path, "rt") else file(path, "rt")
+  on.exit(close(con))
+  Matrix::readMM(con)
+}
+
+# Save a matched dataset safely and verify it before installation.
+safe_save_matched_dataset <- function(object, target_file, matched_dir) {
+  sample_id <- object$sample_id
+
+  validate_object <- function(x) {
+    is.list(x) &&
+      identical(x$sample_id, sample_id) &&
+      !is.null(x$counts) && !is.null(x$metadata) && !is.null(x$features) &&
+      !is.null(colnames(x$counts)) && !is.null(rownames(x$metadata)) &&
+      ncol(x$counts) == nrow(x$metadata) &&
+      identical(colnames(x$counts), rownames(x$metadata)) &&
+      nrow(x$counts) == nrow(x$features) &&
+      anyDuplicated(colnames(x$counts)) == 0
+  }
+
+  if (!validate_object(object)) {
+    stop("Matched dataset failed pre-save validation for ", sample_id)
+  }
+
+  # Temporary files are created in the destination folder so the final rename
+  # stays on the same filesystem.
+  temp_file <- tempfile(
+    pattern = paste0(sample_id, "_matched_tmp_"),
+    tmpdir = matched_dir,
+    fileext = ".rds"
+  )
+  backup_file <- NULL
+  old_file <- NULL
+  old_moved <- FALSE
+  installed <- FALSE
+
+  on.exit({
+    if (file.exists(temp_file)) unlink(temp_file)
+    # If installation failed after moving the previous target, restore it.
+    if (!installed && old_moved && !file.exists(target_file) &&
+        file.exists(old_file)) {
+      file.rename(old_file, target_file)
+    }
+  }, add = TRUE)
+
+  saveRDS(object, temp_file)
+  if (!file.exists(temp_file) || is.na(file.info(temp_file)$size) ||
+      file.info(temp_file)$size <= 0) {
+    stop("Temporary RDS was not written correctly for ", sample_id)
+  }
+
+  test <- tryCatch(
+    readRDS(temp_file),
+    error = function(e) stop(
+      "Temporary RDS is unreadable for ", sample_id, ": ",
+      conditionMessage(e)
+    )
+  )
+  if (!validate_object(test)) {
+    stop("Temporary RDS failed post-save validation for ", sample_id)
+  }
+
+  # Keep a separate backup of any previous target, even if it is corrupted.
+  if (file.exists(target_file)) {
+    backup_file <- tempfile(
+      pattern = paste0(sample_id, "_previous_backup_"),
+      tmpdir = matched_dir,
+      fileext = ".rds.bak"
+    )
+    if (!file.copy(target_file, backup_file)) {
+      stop("Could not back up existing file for ", sample_id,
+           ". Existing target was not changed.")
+    }
+
+    old_file <- tempfile(
+      pattern = paste0(sample_id, "_old_target_"),
+      tmpdir = matched_dir,
+      fileext = ".rds"
+    )
+    if (!file.rename(target_file, old_file)) {
+      stop("Could not move existing target for ", sample_id,
+           ". Existing target was not changed.")
+    }
+    old_moved <- TRUE
+  }
+
+  if (!file.rename(temp_file, target_file)) {
+    stop("Could not install verified RDS for ", sample_id,
+         ". The previous target will be restored if possible.")
+  }
+
+  final_test <- tryCatch(
+    readRDS(target_file),
+    error = function(e) {
+      # Remove the unreadable installation; on.exit restores the old target.
+      if (file.exists(target_file)) unlink(target_file)
+      stop(
+        "Installed RDS cannot be read for ", sample_id, ": ",
+        conditionMessage(e)
+      )
+    }
+  )
+  if (!validate_object(final_test)) {
+    unlink(target_file)
+    stop("Installed RDS failed final validation for ", sample_id,
+         ". The previous target will be restored if possible.")
+  }
+
+  installed <- TRUE
+  if (old_moved && file.exists(old_file)) unlink(old_file)
+
+  message(sample_id, ": saved and verified ",
+          ncol(final_test$counts), " matched cells.")
+  invisible(TRUE)
+}
+
+for (sample_id in expected_samples) {
+  sample_meta <- metadata[as.character(metadata$orig.ident) == sample_id, , drop = FALSE]
+  if (!nrow(sample_meta)) {
+    # All 16 samples are required for the downstream analysis, so do not skip silently.
+    stop("No metadata rows for ", sample_id, ". All 16 samples are required.")
+  }
+
+  candidate_rows <- file_table[file_table$sample_id == sample_id, , drop = FALSE]
+  paths_for <- function(type_name) candidate_rows$path[candidate_rows$type == type_name]
+
+  mtx_path <- paths_for("matrix")
+  feat_path <- paths_for("features")
+  bc_path <- paths_for("barcodes")
+
+  if (length(mtx_path) != 1 || length(feat_path) != 1 || length(bc_path) != 1) {
+    stop("Cannot uniquely identify matrix/features/barcodes for ", sample_id,
+         ". Check Rmd2_input_file_inventory.csv and file naming.")
+  }
+
+  counts <- read_mtx_auto(mtx_path)
+  features <- read_table_auto(feat_path)
+  barcodes <- read_table_auto(bc_path)
+
+  if (nrow(counts) != nrow(features) || ncol(counts) != nrow(barcodes)) {
+    stop("Matrix dimensions do not match feature/barcode files for ", sample_id)
+  }
+
+  gene_ids <- as.character(features[[1]])
+  gene_symbols <- if (ncol(features) >= 2) as.character(features[[2]]) else gene_ids
+  cell_barcodes <- as.character(barcodes[[1]])
+
+  rownames(counts) <- make.unique(gene_ids)
+  colnames(counts) <- paste0(sample_id, "_", cell_barcodes)
+
+  # Metadata IDs have the sample prefix; matrix barcodes do not.
+  metadata_ids <- rownames(sample_meta)
+  if (is.null(metadata_ids) || anyDuplicated(metadata_ids) > 0) {
+    stop("Metadata row names are missing or duplicated for ", sample_id)
+  }
+
+  expected_cell_ids <- paste0(sample_id, "_", cell_barcodes)
+  metadata_index <- match(expected_cell_ids, metadata_ids)
+  matched <- !is.na(metadata_index)
+
+  n_matched <- sum(matched)
+  cat(sample_id, "matrix cells:", length(cell_barcodes),
+      "metadata cells:", nrow(sample_meta),
+      "exact matches:", n_matched, "\n")
+
+  if (n_matched == 0) {
+    stop("No exact barcode matches for ", sample_id,
+         ". Do not remove barcode suffixes; inspect identifier formats.")
+  }
+
+  matrix_index <- which(matched)
+  metadata_index <- metadata_index[matched]
+  counts_matched <- counts[, matrix_index, drop = FALSE]
+  metadata_matched <- sample_meta[metadata_index, , drop = FALSE]
+  matched_ids <- expected_cell_ids[matched]
+  colnames(counts_matched) <- matched_ids
+  rownames(metadata_matched) <- matched_ids
+  stopifnot(identical(colnames(counts_matched), rownames(metadata_matched)))
+
+  matched_object <- list(
+    counts = counts_matched,
+    metadata = metadata_matched,
+    features = data.frame(
+      ensembl_id = gene_ids,
+      gene_symbol = gene_symbols,
+      stringsAsFactors = FALSE
+    ),
+    sample_id = sample_id
+  )
+
+  target_file <- file.path(
+    matched_dir,
+    paste0(sample_id, "_matched.rds")
+  )
+
+  safe_save_matched_dataset(
+    object = matched_object,
+    target_file = target_file,
+    matched_dir = matched_dir
+  )
+}
+```
+
+# 4. Output inventory
+
+```{r outputs}
+matched_files <- list.files(matched_dir, pattern = "_matched\\.rds$",
+                            full.names = TRUE)
+data.frame(
+  file = basename(matched_files),
+  size_bytes = file.info(matched_files)$size
+)
+```
+
+# 5. Important note
+
+This notebook depends on sample IDs being identifiable from the original filenames or parent folders. If the input inventory does not identify exactly one matrix, feature file, and barcode file per sample, stop and inspect the inventory instead of manually guessing which files belong together.

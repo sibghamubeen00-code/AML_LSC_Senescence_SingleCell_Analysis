@@ -1,0 +1,1051 @@
+---
+title: "AML PDX: Integrated LSC and Senescence Results"
+author: "Sibgha Mubeen"
+---
+
+# 1. Purpose and Research Questions
+
+integrates the primary LSC-associated and senescence-associated signature scores across 16 AML PDX samples. It examines their relationship at the sample level, variation across donors and conditions, and differences among broad annotated cell populations. All comparisons are exploratory and will be interpreted with the donor-level limitations in mind.
+
+- Do sample-level LSC-associated and senescence-associated scores vary together?
+- Are their patterns consistent across donors?
+- Do scores differ descriptively between Control and Treated samples?
+- Which annotated populations have relatively high scores for either program?
+- Is the relationship between the two scores consistent within individual samples?
+
+# 2. Set Up the Analysis
+
+This section defines the project paths and loads the R packages used for data processing and plotting. All outputs will be saved inside the existing `biological_program_analysis` folder.
+
+```{r setup, message=FALSE, warning=FALSE}
+# Define project folders
+project_dir <- path.expand("~/Documents/AML_scRNA")
+analysis_dir <- file.path(
+  project_dir,
+  "biological_program_analysis"
+)
+
+plot_dir <- file.path(
+  analysis_dir,
+  "plots"
+)
+
+dir.create(
+  analysis_dir,
+  recursive = TRUE,
+  showWarnings = FALSE
+)
+
+dir.create(
+  plot_dir,
+  recursive = TRUE,
+  showWarnings = FALSE
+)
+
+# Load packages
+required_packages <- c("dplyr", "tidyr", "ggplot2")
+
+missing_packages <- required_packages[
+  !vapply(
+    required_packages,
+    requireNamespace,
+    logical(1),
+    quietly = TRUE
+  )
+]
+
+if (length(missing_packages) > 0) {
+  stop(
+    "Install these packages before continuing: ",
+    paste(missing_packages, collapse = ", ")
+  )
+}
+
+library(dplyr)
+library(tidyr)
+library(ggplot2)
+
+# Input files
+metadata_file <- file.path(
+  project_dir,
+  "PDX",
+  "GSE185834_PDX_metadata.rds"
+)
+
+scores_file <- file.path(
+  analysis_dir,
+  "primary_cell_signature_scores.csv"
+)
+
+# Confirm input files exist
+stopifnot(
+  file.exists(metadata_file),
+  file.exists(scores_file)
+)
+
+cat("Project folder:", project_dir, "\n")
+cat("Analysis folder:", analysis_dir, "\n")
+cat("Plot folder:", plot_dir, "\n")
+```
+
+# 3. Load and Inspect the Data
+
+This section loads the original cell metadata and the previously calculated signature scores. It checks the dimensions and required columns before combining the two datasets.
+
+```{r load-data}
+metadata <- readRDS(metadata_file)
+
+signature_scores <- read.csv(
+  scores_file,
+  check.names = FALSE,
+  stringsAsFactors = FALSE
+)
+
+cat("Metadata dimensions:", dim(metadata), "\n")
+cat("Signature-score dimensions:", dim(signature_scores), "\n")
+
+cat("\nMetadata columns:\n")
+print(names(metadata))
+
+cat("\nSignature-score columns:\n")
+print(names(signature_scores))
+
+required_metadata_columns <- c(
+  "orig.ident",
+  "RNA_DonorID",
+  "RNA_Condition",
+  "RNA_Timepoint",
+  "SingleR_NovershternHematopoieticData_labels"
+)
+
+required_score_columns <- c(
+  "cell_id",
+  "sample_id",
+  "donor",
+  "condition",
+  "timepoint",
+  "LSC_score",
+  "senescence_score"
+)
+
+if (!all(required_metadata_columns %in% names(metadata))) {
+  stop("One or more required metadata columns are missing.")
+}
+
+if (!all(required_score_columns %in% names(signature_scores))) {
+  stop("One or more required signature-score columns are missing.")
+}
+
+if (is.null(rownames(metadata))) {
+  stop("Metadata row names are missing; cell IDs cannot be matched.")
+}
+```
+
+# 4. Match Signature Scores to Cell Metadata
+
+This section matches cells using their cell IDs rather than row order alone. It checks duplicate identifiers, matching rates, missing scores, and consistency between the sample and donor labels in the two input files.
+
+```{r match-data}
+metadata_to_join <- metadata
+metadata_to_join$cell_id <- rownames(metadata_to_join)
+
+scores_to_join <- signature_scores
+
+# Check identifier uniqueness
+duplicate_metadata_ids <- sum(
+  duplicated(metadata_to_join$cell_id)
+)
+
+duplicate_score_ids <- sum(
+  duplicated(scores_to_join$cell_id)
+)
+
+if (duplicate_metadata_ids > 0 ||
+    duplicate_score_ids > 0) {
+  stop("Duplicate cell IDs detected. Resolve them before merging.")
+}
+
+# Match score rows to metadata cell IDs
+matched_index <- match(
+  metadata_to_join$cell_id,
+  scores_to_join$cell_id
+)
+
+matched_cells <- sum(!is.na(matched_index))
+
+cat(
+  "Metadata cells with matching scores:",
+  matched_cells,
+  "of",
+  nrow(metadata_to_join),
+  "\n"
+)
+
+cat(
+  "Score IDs missing from metadata:",
+  sum(!scores_to_join$cell_id %in% metadata_to_join$cell_id),
+  "\n"
+)
+
+if (anyNA(matched_index)) {
+  stop("Some metadata cells do not have matching signature scores.")
+}
+
+# Add only the two required score columns
+score_metadata <- cbind(
+  metadata_to_join,
+  scores_to_join[
+    matched_index,
+    c("LSC_score", "senescence_score"),
+    drop = FALSE
+  ]
+)
+
+# Create a data-matching audit
+data_matching_audit <- data.frame(
+  metric = c(
+    "Metadata cells",
+    "Signature-score rows",
+    "Duplicate metadata cell IDs",
+    "Duplicate score cell IDs",
+    "Matched cells",
+    "Unmatched metadata cells",
+    "Missing LSC scores",
+    "Missing senescence scores"
+  ),
+  value = c(
+    nrow(metadata),
+    nrow(signature_scores),
+    duplicate_metadata_ids,
+    duplicate_score_ids,
+    matched_cells,
+    sum(is.na(matched_index)),
+    sum(is.na(score_metadata$LSC_score)),
+    sum(is.na(score_metadata$senescence_score))
+  )
+)
+
+write.csv(
+  data_matching_audit,
+  file.path(
+    analysis_dir,
+    "notebook12_data_matching_audit.csv"
+  ),
+  row.names = FALSE
+)
+
+# Check agreement between metadata and score-file labels
+label_consistency <- data.frame(
+  check = c(
+    "Sample labels",
+    "Donor labels",
+    "Condition labels",
+    "Timepoint labels"
+  ),
+  mismatches = c(
+    sum(
+      as.character(score_metadata$orig.ident) !=
+        as.character(
+          scores_to_join$sample_id[matched_index]
+        ),
+      na.rm = TRUE
+    ),
+    sum(
+      as.character(score_metadata$RNA_DonorID) !=
+        as.character(
+          scores_to_join$donor[matched_index]
+        ),
+      na.rm = TRUE
+    ),
+    sum(
+      as.character(score_metadata$RNA_Condition) !=
+        as.character(
+          scores_to_join$condition[matched_index]
+        ),
+      na.rm = TRUE
+    ),
+    sum(
+      as.character(score_metadata$RNA_Timepoint) !=
+        as.character(
+          scores_to_join$timepoint[matched_index]
+        ),
+      na.rm = TRUE
+    )
+  )
+)
+
+write.csv(
+  label_consistency,
+  file.path(
+    analysis_dir,
+    "notebook12_label_consistency_audit.csv"
+  ),
+  row.names = FALSE
+)
+
+print(data_matching_audit)
+print(label_consistency)
+
+stopifnot(
+  nrow(score_metadata) == nrow(metadata),
+  all(!is.na(score_metadata$LSC_score)),
+  all(!is.na(score_metadata$senescence_score))
+)
+```
+
+# 5. Summarize Signature Scores by Sample
+
+This section calculates the number of cells, mean scores, and median scores for each of the 16 samples. These sample-level summaries are central to the analysis because individual cells from the same sample are not independent biological replicates.
+
+```{r sample-summary}
+sample_summary <- score_metadata %>%
+  group_by(
+    orig.ident,
+    RNA_DonorID,
+    RNA_Condition,
+    RNA_Timepoint
+  ) %>%
+  summarise(
+    n_cells = n(),
+    mean_LSC_score = mean(LSC_score, na.rm = TRUE),
+    median_LSC_score = median(LSC_score, na.rm = TRUE),
+    mean_senescence_score = mean(
+      senescence_score,
+      na.rm = TRUE
+    ),
+    median_senescence_score = median(
+      senescence_score,
+      na.rm = TRUE
+    ),
+    .groups = "drop"
+  ) %>%
+  arrange(RNA_DonorID, RNA_Timepoint, orig.ident)
+
+write.csv(
+  sample_summary,
+  file.path(
+    analysis_dir,
+    "notebook12_integrated_sample_summary.csv"
+  ),
+  row.names = FALSE
+)
+
+print(sample_summary)
+cat("\nNumber of samples:", nrow(sample_summary), "\n")
+```
+
+# 6. Examine the Relationship Between Sample-Level Scores
+
+This section calculates the Spearman correlation between the mean LSC-associated and mean senescence-associated scores across samples. It also creates a scatterplot in which each point represents one sample, coloured by donor and shaped by condition.
+
+```{r sample-level-correlation}
+if (
+  nrow(sample_summary) >= 3 &&
+  length(unique(sample_summary$mean_LSC_score)) > 1 &&
+  length(unique(sample_summary$mean_senescence_score)) > 1
+) {
+  sample_correlation_test <- cor.test(
+    sample_summary$mean_LSC_score,
+    sample_summary$mean_senescence_score,
+    method = "spearman",
+    exact = FALSE
+  )
+
+  sample_correlation_summary <- data.frame(
+    analysis = "Correlation across sample means",
+    n_samples = nrow(sample_summary),
+    spearman_rho = unname(
+      sample_correlation_test$estimate
+    ),
+    p_value = sample_correlation_test$p.value
+  )
+} else {
+  sample_correlation_summary <- data.frame(
+    analysis = "Correlation across sample means",
+    n_samples = nrow(sample_summary),
+    spearman_rho = NA_real_,
+    p_value = NA_real_
+  )
+}
+
+write.csv(
+  sample_correlation_summary,
+  file.path(
+    analysis_dir,
+    "notebook12_sample_level_correlation.csv"
+  ),
+  row.names = FALSE
+)
+
+print(sample_correlation_summary)
+
+p_sample_relationship <- ggplot(
+  sample_summary,
+  aes(
+    x = mean_LSC_score,
+    y = mean_senescence_score,
+    colour = RNA_DonorID,
+    shape = RNA_Condition
+  )
+) +
+  geom_point(size = 3.5, alpha = 0.9) +
+  geom_text(
+    aes(label = orig.ident),
+    nudge_y = 0.008,
+    size = 2.8,
+    show.legend = FALSE
+  ) +
+  labs(
+    title = "Sample-Level LSC and Senescence Scores",
+    subtitle = "Each point represents one sample",
+    x = "Mean LSC-associated score",
+    y = "Mean senescence-associated score",
+    colour = "Donor",
+    shape = "Condition"
+  ) +
+  theme_classic(base_size = 11) +
+  theme(
+    plot.title = element_text(face = "bold"),
+    legend.position = "bottom"
+  )
+
+print(p_sample_relationship)
+
+ggsave(
+  file.path(
+    plot_dir,
+    "notebook12_sample_level_LSC_senescence_relationship.png"
+  ),
+  plot = p_sample_relationship,
+  width = 9,
+  height = 7,
+  dpi = 300
+)
+```
+
+# 7. Compare Sample-Level Scores Across Donors and Conditions
+
+This section displays individual sample means separately for each donor. Each dot represents one sample, and its label shows the mean signature score rounded to three decimal places. Labels are automatically repositioned to reduce overlap. Control and Treated samples are not connected with lines because the experimental design is not uniformly paired across donors and timepoints.
+
+```{r donor-condition-plot, message=FALSE, warning=FALSE}
+library(ggrepel)
+
+# Prepare the two signature scores for plotting
+sample_scores_long <- sample_summary %>%
+  select(
+    orig.ident,
+    RNA_DonorID,
+    RNA_Condition,
+    RNA_Timepoint,
+    mean_LSC_score,
+    mean_senescence_score
+  ) %>%
+  pivot_longer(
+    cols = c(
+      mean_LSC_score,
+      mean_senescence_score
+    ),
+    names_to = "score_type",
+    values_to = "mean_score"
+  ) %>%
+  mutate(
+    score_type = recode(
+      score_type,
+      mean_LSC_score = "LSC-associated score",
+      mean_senescence_score = "Senescence-associated score"
+    ),
+    score_label = sprintf("%.3f", mean_score)
+  )
+
+# Assign one consistent horizontal position per sample
+set.seed(123)
+
+sample_scores_plot <- sample_scores_long %>%
+  mutate(
+    condition_position = as.numeric(
+      factor(
+        RNA_Condition,
+        levels = unique(RNA_Condition)
+      )
+    ),
+    x_position = condition_position +
+      runif(n(), min = -0.08, max = 0.08)
+  )
+
+# Create the labelled plot
+p_donor_condition <- ggplot(
+  sample_scores_plot,
+  aes(
+    x = x_position,
+    y = mean_score,
+    colour = RNA_Condition,
+    shape = RNA_Timepoint
+  )
+) +
+  geom_point(
+    size = 3,
+    alpha = 0.9
+  ) +
+  geom_text_repel(
+    aes(label = score_label),
+    direction = "y",
+    size = 2.8,
+    box.padding = 0.35,
+    point.padding = 0.25,
+    force = 1.5,
+    max.overlaps = Inf,
+    min.segment.length = 0,
+    segment.alpha = 0.5,
+    show.legend = FALSE
+  ) +
+  facet_grid(
+    score_type ~ RNA_DonorID,
+    scales = "free_y"
+  ) +
+  scale_x_continuous(
+    breaks = seq_along(
+      unique(sample_scores_plot$RNA_Condition)
+    ),
+    labels = unique(sample_scores_plot$RNA_Condition),
+    expand = expansion(mult = c(0.15, 0.15))
+  ) +
+  labs(
+    title = "Sample-Level Signature Scores by Donor",
+    subtitle = "Labels show mean scores; each dot represents one sample",
+    x = "Condition",
+    y = "Mean signature score",
+    colour = "Condition",
+    shape = "Timepoint"
+  ) +
+  theme_classic(base_size = 11) +
+  theme(
+    plot.title = element_text(face = "bold"),
+    axis.text.x = element_text(
+      angle = 45,
+      hjust = 1
+    ),
+    legend.position = "bottom",
+    strip.text = element_text(face = "bold")
+  )
+
+# Display the plot
+print(p_donor_condition)
+
+# Save the plot
+ggsave(
+  filename = file.path(
+    plot_dir,
+    "notebook12_donor_condition_sample_scores.png"
+  ),
+  plot = p_donor_condition,
+  width = 14,
+  height = 8,
+  dpi = 300
+)
+
+```
+
+
+
+# 8. Summarize Scores by Donor, Timepoint, and Condition
+
+This section averages the sample-level means within each donor, timepoint, and condition. The output helps identify descriptive patterns while retaining the experimental structure. It does not treat individual cells as independent replicates or perform a pooled cell-level treatment test.
+
+```{r donor-condition-summary}
+donor_condition_summary <- sample_summary %>%
+  group_by(
+    RNA_DonorID,
+    RNA_Timepoint,
+    RNA_Condition
+  ) %>%
+  summarise(
+    n_samples = n(),
+    mean_sample_LSC_score = mean(
+      mean_LSC_score,
+      na.rm = TRUE
+    ),
+    mean_sample_senescence_score = mean(
+      mean_senescence_score,
+      na.rm = TRUE
+    ),
+    .groups = "drop"
+  ) %>%
+  arrange(
+    RNA_DonorID,
+    RNA_Timepoint,
+    RNA_Condition
+  )
+
+write.csv(
+  donor_condition_summary,
+  file.path(
+    analysis_dir,
+    "notebook12_donor_condition_summary.csv"
+  ),
+  row.names = FALSE
+)
+
+print(donor_condition_summary)
+
+```
+
+# 9. Summarize Scores by Broad Cell Population
+
+This section calculates the mean and median scores for each broad population using the existing Novershtern hematopoietic annotation. It also records the number of cells contributing to each population summary.
+
+```{r population-summary}
+population_column <- "SingleR_NovershternHematopoieticData_labels"
+
+population_summary <- score_metadata %>%
+  mutate(
+    cell_population = as.character(
+      .data[[population_column]]
+    ),
+    cell_population = ifelse(
+      is.na(cell_population) |
+        trimws(cell_population) == "",
+      "Unannotated",
+      cell_population
+    )
+  ) %>%
+  group_by(cell_population) %>%
+  summarise(
+    n_cells = n(),
+    mean_LSC_score = mean(LSC_score, na.rm = TRUE),
+    median_LSC_score = median(LSC_score, na.rm = TRUE),
+    mean_senescence_score = mean(
+      senescence_score,
+      na.rm = TRUE
+    ),
+    median_senescence_score = median(
+      senescence_score,
+      na.rm = TRUE
+    ),
+    .groups = "drop"
+  ) %>%
+  arrange(desc(n_cells))
+
+write.csv(
+  population_summary,
+  file.path(
+    analysis_dir,
+    "notebook12_population_score_summary.csv"
+  ),
+  row.names = FALSE
+)
+
+print(population_summary)
+```
+
+# 10. Plot Scores Across Broad Cell Populations
+
+This section creates two horizontal dot plots showing the mean LSC-associated and senescence-associated scores across annotated populations. Each dot is labelled with its score rounded to three decimal places.
+
+```{r population-score-plots, fig.width=10, fig.height=8}
+p_population_lsc <- ggplot(
+  population_summary,
+  aes(
+    x = reorder(cell_population, mean_LSC_score),
+    y = mean_LSC_score
+  )
+) +
+  geom_point(size = 3, colour = "#2878B5") +
+  geom_text(
+    aes(label = sprintf("%.3f", mean_LSC_score)),
+    hjust = -0.3,
+    size = 3
+  ) +
+  coord_flip(clip = "off") +
+  scale_y_continuous(
+    expand = expansion(mult = c(0.05, 0.18))
+  ) +
+  labs(
+    title = "Mean LSC-Associated Score by Cell Population",
+    x = "Broad annotated population",
+    y = "Mean LSC-associated score"
+  ) +
+  theme_classic(base_size = 11) +
+  theme(
+    plot.title = element_text(face = "bold"),
+    plot.margin = margin(5.5, 25, 5.5, 5.5)
+  )
+
+print(p_population_lsc)
+
+ggsave(
+  file.path(
+    plot_dir,
+    "notebook12_mean_LSC_score_by_population.png"
+  ),
+  plot = p_population_lsc,
+  width = 10,
+  height = 8,
+  dpi = 300
+)
+
+
+p_population_senescence <- ggplot(
+  population_summary,
+  aes(
+    x = reorder(
+      cell_population,
+      mean_senescence_score
+    ),
+    y = mean_senescence_score
+  )
+) +
+  geom_point(size = 3, colour = "#D9534F") +
+  geom_text(
+    aes(label = sprintf("%.3f", mean_senescence_score)),
+    hjust = -0.3,
+    size = 3
+  ) +
+  coord_flip(clip = "off") +
+  scale_y_continuous(
+    expand = expansion(mult = c(0.05, 0.18))
+  ) +
+  labs(
+    title = "Mean Senescence-Associated Score by Cell Population",
+    x = "Broad annotated population",
+    y = "Mean senescence-associated score"
+  ) +
+  theme_classic(base_size = 11) +
+  theme(
+    plot.title = element_text(face = "bold"),
+    plot.margin = margin(5.5, 25, 5.5, 5.5)
+  )
+
+print(p_population_senescence)
+
+ggsave(
+  file.path(
+    plot_dir,
+    "notebook12_mean_senescence_score_by_population.png"
+  ),
+  plot = p_population_senescence,
+  width = 10,
+  height = 8,
+  dpi = 300
+)
+```
+
+# 11. Calculate the LSC–Senescence Correlation Within Each Sample
+
+This section calculates a Spearman correlation between the two scores separately within each sample. These correlations describe whether cells with higher LSC-associated scores also tend to have higher senescence-associated scores within that sample. The results should not be interpreted as independent biological-replicate tests.
+
+```{r within-sample-correlations}
+sample_groups <- split(
+  score_metadata,
+  score_metadata$orig.ident
+)
+
+within_sample_correlations <- do.call(
+  rbind,
+  lapply(names(sample_groups), function(sample_name) {
+
+    df <- sample_groups[[sample_name]]
+
+    rho <- NA_real_
+    p_value <- NA_real_
+
+    valid <- complete.cases(
+      df$LSC_score,
+      df$senescence_score
+    )
+
+    df_valid <- df[valid, , drop = FALSE]
+
+    if (
+      nrow(df_valid) >= 30 &&
+      length(unique(df_valid$LSC_score)) > 1 &&
+      length(unique(df_valid$senescence_score)) > 1
+    ) {
+      test_result <- tryCatch(
+        cor.test(
+          df_valid$LSC_score,
+          df_valid$senescence_score,
+          method = "spearman",
+          exact = FALSE
+        ),
+        error = function(e) NULL
+      )
+
+      if (!is.null(test_result)) {
+        rho <- unname(test_result$estimate)
+        p_value <- test_result$p.value
+      }
+    }
+
+    data.frame(
+      sample_id = sample_name,
+      donor = as.character(df$RNA_DonorID[1]),
+      condition = as.character(df$RNA_Condition[1]),
+      timepoint = as.character(df$RNA_Timepoint[1]),
+      n_cells = nrow(df_valid),
+      spearman_rho = rho,
+      p_value = p_value
+    )
+  })
+)
+
+within_sample_correlations <- within_sample_correlations %>%
+  arrange(donor, timepoint, sample_id)
+
+write.csv(
+  within_sample_correlations,
+  file.path(
+    analysis_dir,
+    "notebook12_within_sample_correlations.csv"
+  ),
+  row.names = FALSE
+)
+
+print(within_sample_correlations)
+```
+
+# 12. Plot Within-Sample Correlations
+
+This section visualizes the within-sample Spearman correlations. The vertical zero line separates positive from negative associations. Each point represents a sample, and colour distinguishes Control from Treated conditions.
+
+```{r within-sample-correlation-plot}
+p_within_sample <- ggplot(
+  within_sample_correlations,
+  aes(
+    x = reorder(sample_id, spearman_rho),
+    y = spearman_rho,
+    colour = condition
+  )
+) +
+  geom_hline(
+    yintercept = 0,
+    linetype = "dashed",
+    colour = "grey50"
+  ) +
+  geom_point(size = 3) +
+  geom_text(
+    aes(
+      label = ifelse(
+        is.na(spearman_rho),
+        "NA",
+        sprintf("%.2f", spearman_rho)
+      )
+    ),
+    hjust = -0.3,
+    size = 2.8,
+    show.legend = FALSE
+  ) +
+  coord_flip(clip = "off") +
+  scale_y_continuous(
+    expand = expansion(mult = c(0.05, 0.18))
+  ) +
+  labs(
+    title = "Within-Sample LSC–Senescence Correlations",
+    subtitle = "Each point represents one sample",
+    x = "Sample",
+    y = "Spearman correlation",
+    colour = "Condition"
+  ) +
+  theme_classic(base_size = 11) +
+  theme(
+    plot.title = element_text(face = "bold"),
+    plot.margin = margin(5.5, 25, 5.5, 5.5),
+    legend.position = "bottom"
+  )
+
+print(p_within_sample)
+
+ggsave(
+  file.path(
+    plot_dir,
+    "notebook12_within_sample_correlations.png"
+  ),
+  plot = p_within_sample,
+  width = 10,
+  height = 7,
+  dpi = 300
+)
+```
+
+# 13. Compare Correlations Across Conditions Descriptively
+
+This section summarizes the within-sample correlations by condition. It reports how many samples contribute to each condition and the median and range of the observed correlations. These summaries are descriptive and are not a formal test of a treatment effect.
+
+```{r condition-correlation-summary}
+condition_correlation_summary <- within_sample_correlations %>%
+  group_by(condition) %>%
+  summarise(
+    n_samples = sum(!is.na(spearman_rho)),
+    median_rho = ifelse(
+      all(is.na(spearman_rho)),
+      NA_real_,
+      median(spearman_rho, na.rm = TRUE)
+    ),
+    minimum_rho = ifelse(
+      all(is.na(spearman_rho)),
+      NA_real_,
+      min(spearman_rho, na.rm = TRUE)
+    ),
+    maximum_rho = ifelse(
+      all(is.na(spearman_rho)),
+      NA_real_,
+      max(spearman_rho, na.rm = TRUE)
+    ),
+    .groups = "drop"
+  )
+
+write.csv(
+  condition_correlation_summary,
+  file.path(
+    analysis_dir,
+    "notebook12_condition_correlation_summary.csv"
+  ),
+  row.names = FALSE
+)
+
+print(condition_correlation_summary)
+```
+
+# 14. Create an Integrated Results Summary
+
+This section combines the key sample-level, donor-level, and population-level results into a compact summary file. It records descriptive results without automatically labelling them statistically significant or claiming a causal relationship.
+
+```{r integrated-results-summary}
+sample_rho <- if (
+  nrow(sample_correlation_summary) > 0
+) {
+  sample_correlation_summary$spearman_rho[1]
+} else {
+  NA_real_
+}
+
+sample_p <- if (
+  nrow(sample_correlation_summary) > 0
+) {
+  sample_correlation_summary$p_value[1]
+} else {
+  NA_real_
+}
+
+integrated_results_summary <- data.frame(
+  metric = c(
+    "Total cells analysed",
+    "Number of samples",
+    "Number of donors",
+    "Number of broad annotated populations (excluding unannotated cells)",
+    "Cells without a SingleR annotation",
+    "Sample-level Spearman correlation",
+    "Sample-level correlation p-value",
+    "Samples with calculable within-sample correlations",
+    "Median within-sample Spearman correlation",
+    "Number of Control samples",
+    "Number of Treated samples"
+  ),
+  value = c(
+    nrow(score_metadata),
+    nrow(sample_summary),
+    dplyr::n_distinct(sample_summary$RNA_DonorID),
+    sum(population_summary$cell_population != "Unannotated"),
+    sum(population_summary$n_cells[population_summary$cell_population == "Unannotated"]),
+    sample_rho,
+    sample_p,
+    sum(!is.na(within_sample_correlations$spearman_rho)),
+    if (any(!is.na(within_sample_correlations$spearman_rho))) {
+      median(
+        within_sample_correlations$spearman_rho,
+        na.rm = TRUE
+      )
+    } else {
+      NA_real_
+    },
+    sum(sample_summary$RNA_Condition == "Control"),
+    sum(sample_summary$RNA_Condition == "Treated")
+  )
+)
+
+write.csv(
+  integrated_results_summary,
+  file.path(
+    analysis_dir,
+    "notebook12_integrated_results_summary.csv"
+  ),
+  row.names = FALSE
+)
+
+print(integrated_results_summary)
+```
+
+# 15. Save the Final Analysis Tables and Figures
+
+This section lists the principal output files generated by this notebook. Use this inventory to confirm that the summary tables and figures were written to the intended folders.
+
+```{r output-inventory}
+expected_tables <- c(
+  "notebook12_data_matching_audit.csv",
+  "notebook12_label_consistency_audit.csv",
+  "notebook12_integrated_sample_summary.csv",
+  "notebook12_sample_level_correlation.csv",
+  "notebook12_donor_condition_summary.csv",
+  "notebook12_population_score_summary.csv",
+  "notebook12_within_sample_correlations.csv",
+  "notebook12_condition_correlation_summary.csv",
+  "notebook12_integrated_results_summary.csv"
+)
+
+expected_plots <- c(
+  "notebook12_sample_level_LSC_senescence_relationship.png",
+  "notebook12_donor_condition_sample_scores.png",
+  "notebook12_mean_LSC_score_by_population.png",
+  "notebook12_mean_senescence_score_by_population.png",
+  "notebook12_within_sample_correlations.png"
+)
+
+table_status <- data.frame(
+  file = expected_tables,
+  exists = file.exists(
+    file.path(analysis_dir, expected_tables)
+  )
+)
+
+plot_status <- data.frame(
+  file = expected_plots,
+  exists = file.exists(
+    file.path(plot_dir, expected_plots)
+  )
+)
+
+
+print(table_status)
+
+print(plot_status)
+
+write.csv(
+  table_status,
+  file.path(
+    analysis_dir,
+    "notebook12_table_output_inventory.csv"
+  ),
+  row.names = FALSE
+)
+
+write.csv(
+  plot_status,
+  file.path(
+    analysis_dir,
+    "notebook12_plot_output_inventory.csv"
+  ),
+  row.names = FALSE
+)
+```
+
+# 16. Interpretation and Limitations
+
+This records the main interpretive safeguards for the integrated analysis. Review the numerical outputs and figures before writing biological conclusions.
+
+- A positive sample-level correlation means that samples with higher mean LSC-associated scores also tend to have higher mean senescence-associated scores. It does not establish that the two programs occur in the same cells or that one causes the other.
+- A weak or absent sample-level correlation can coexist with positive within-sample cell-level correlations. These analyses describe different levels of variation.
+- Differences between Control and Treated samples must be interpreted in the context of donor, timepoint, and the study design. The conditions are not uniformly paired across all donors and timepoints.
+- The broad cell annotations are computational labels, not definitive experimental confirmation of cell identity.
+- Signature scores measure expression of the selected gene sets. They do not independently demonstrate functional leukemia stem-cell identity or biological senescence.
+- Cell-level correlation p-values can be overly optimistic when cells from the same sample are treated as independent observations.
+- Four donors provide limited biological replication. Strong claims about treatment effects or generalizability require additional independent samples and an appropriate design-aware statistical analysis.
+

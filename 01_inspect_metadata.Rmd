@@ -1,0 +1,145 @@
+---
+title: "AML PDX Metadata Inspection"
+author: "Sibgha Mubeen"
+---
+
+# Purpose
+
+Inspect the supplied metadata for the 16 AML PDX samples. This notebook does not filter cells or modify expression data.
+
+# 1. Set paths and load metadata
+
+```{r setup, message=FALSE, warning=FALSE}
+project_dir <- path.expand("~/Documents/AML_scRNA")
+pdx_dir <- file.path(project_dir, "PDX")
+dir.create(project_dir, showWarnings = FALSE, recursive = TRUE)
+
+metadata_candidates <- c(
+  file.path(pdx_dir, "GSE185834_PDX_metadata.rds"),
+  file.path(pdx_dir, "GSE185834_PDX_metadata.rds.gz")
+)
+metadata_file <- metadata_candidates[file.exists(metadata_candidates)][1]
+
+if (is.na(metadata_file)) {
+  stop("Metadata file not found in ", pdx_dir,
+       ". Check the filename inside the PDX folder.")
+}
+
+if (grepl("\\.gz$", metadata_file, ignore.case = TRUE)) {
+  con <- gzfile(metadata_file, "rb")
+  metadata <- readRDS(con)
+  close(con)
+} else {
+  metadata <- readRDS(metadata_file)
+}
+
+stopifnot(is.data.frame(metadata) || is.matrix(metadata))
+metadata <- as.data.frame(metadata)
+
+dim(metadata)
+colnames(metadata)
+```
+
+# 2. Inspect metadata fields
+
+```{r inspect}
+str(metadata)
+head(metadata)
+data.frame(
+  column = names(metadata),
+  missing_values = vapply(metadata, function(x) sum(is.na(x)), numeric(1))
+)
+```
+
+# 3. Check required fields
+
+```{r required-fields}
+required_fields <- c("orig.ident", "RNA_DonorID", "RNA_Condition", "RNA_Timepoint")
+missing_fields <- setdiff(required_fields, names(metadata))
+
+if (length(missing_fields)) {
+  stop("Required metadata fields missing: ", paste(missing_fields, collapse = ", "))
+}
+cat("Required metadata fields are present.\n")
+```
+
+# 4. Summarize samples and experimental groups
+
+```{r summaries}
+sample_summary <- as.data.frame(table(metadata$orig.ident), stringsAsFactors = FALSE)
+names(sample_summary) <- c("sample_id", "metadata_cell_count")
+
+donor_summary <- as.data.frame(table(metadata$RNA_DonorID), stringsAsFactors = FALSE)
+names(donor_summary) <- c("donor_id", "metadata_cell_count")
+
+condition_summary <- as.data.frame(table(metadata$RNA_Condition, useNA = "ifany"),
+                                   stringsAsFactors = FALSE)
+names(condition_summary) <- c("condition", "metadata_cell_count")
+
+timepoint_summary <- as.data.frame(table(metadata$RNA_Timepoint, useNA = "ifany"),
+                                   stringsAsFactors = FALSE)
+names(timepoint_summary) <- c("timepoint", "metadata_cell_count")
+
+sample_design <- unique(metadata[, required_fields])
+sample_design <- sample_design[order(sample_design$RNA_DonorID,
+                                     sample_design$RNA_Timepoint,
+                                     sample_design$RNA_Condition,
+                                     sample_design$orig.ident), ]
+rownames(sample_design) <- NULL
+
+sample_summary
+donor_summary
+condition_summary
+timepoint_summary
+sample_design
+```
+
+# 5. Check expected sample identifiers
+
+```{r sample-check}
+expected_samples <- c(
+  "M52", "M53", "M54", "M55",
+  "M60", "M61", "M62", "M63",
+  "M68", "M69", "M70", "M71",
+  "M76", "M77", "M78", "M79"
+)
+
+observed_samples <- sort(unique(as.character(metadata$orig.ident)))
+sample_check <- data.frame(
+  sample_id = expected_samples,
+  present = expected_samples %in% observed_samples
+)
+
+sample_check
+```
+
+# 5b. Check that each sample maps to exactly one donor, condition and timepoint
+
+```{r design-uniqueness}
+design_per_sample <- aggregate(
+  cbind(n_donors = RNA_DonorID, n_conditions = RNA_Condition, n_timepoints = RNA_Timepoint) ~ orig.ident,
+  data = metadata,
+  FUN = function(x) length(unique(x))
+)
+design_per_sample
+
+if (any(design_per_sample[, c("n_donors", "n_conditions", "n_timepoints")] != 1)) {
+  stop("At least one sample maps to more than one donor, condition or timepoint.")
+}
+cat("Each sample maps to exactly one donor, condition and timepoint.\n")
+```
+
+# 6. Save reports
+
+```{r save-reports}
+write.csv(sample_summary, file.path(project_dir, "Rmd1_sample_summary.csv"), row.names = FALSE)
+write.csv(donor_summary, file.path(project_dir, "Rmd1_donor_summary.csv"), row.names = FALSE)
+write.csv(condition_summary, file.path(project_dir, "Rmd1_condition_summary.csv"), row.names = FALSE)
+write.csv(timepoint_summary, file.path(project_dir, "Rmd1_timepoint_summary.csv"), row.names = FALSE)
+write.csv(sample_design, file.path(project_dir, "Rmd1_sample_design.csv"), row.names = FALSE)
+write.csv(sample_check, file.path(project_dir, "Rmd1_expected_sample_check.csv"), row.names = FALSE)
+```
+
+# 7. Interpretation
+
+Confirm that the expected samples are present and that each sample maps to one donor, one treatment condition, and one timepoint. No expression matrices have been changed.

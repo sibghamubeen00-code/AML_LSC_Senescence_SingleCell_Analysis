@@ -1,0 +1,191 @@
+---
+title: "AML PDX LSC-like and Senescence Signature Scoring"
+author: "Sibgha Mubeen"
+---
+
+# Purpose
+
+Calculate per-cell mean log-normalized expression scores for the two predefined primary gene sets:
+- `GAL_LEUKEMIC_STEM_CELL_UP`
+- `FRIDMAN_SENESCENCE_UP`
+
+it does not infer new signatures. It retrieves the named gene sets from MSigDB through `msigdbr`; if either set is unavailable, the notebook stops and reports the missing name.
+
+# 1. Install/load required packages
+
+```{r setup, message=FALSE, warning=FALSE}
+library(Matrix)
+library(msigdbr)
+library(dplyr)
+
+project_dir <- path.expand("~/Documents/AML_scRNA")
+matched_dir <- file.path(project_dir, "matched_data")
+results_dir <- file.path(project_dir, "biological_program_analysis")
+dir.create(results_dir, recursive=TRUE, showWarnings=FALSE)
+
+expected_samples <- c(
+  "M52", "M53", "M54", "M55",
+  "M60", "M61", "M62", "M63",
+  "M68", "M69", "M70", "M71",
+  "M76", "M77", "M78", "M79"
+)
+if (!dir.exists(matched_dir)) stop("Run Notebooks 3 and 4 first.")
+```
+
+# 2. Retrieve the primary gene sets
+
+```{r signatures}
+msig <- msigdbr::msigdbr(species = "Homo sapiens")
+
+required_signatures <- c(
+  "GAL_LEUKEMIC_STEM_CELL_UP",
+  "FRIDMAN_SENESCENCE_UP"
+)
+
+available_names <- unique(msig$gs_name)
+missing_signatures <- setdiff(required_signatures, available_names)
+
+if (length(missing_signatures)) {
+  stop(
+    "These required gene sets were not found in the installed MSigDB collection: ",
+    paste(missing_signatures, collapse=", "),
+    ". Do not substitute another signature silently. Check the current MSigDB names."
+  )
+}
+
+signature_genes <- lapply(required_signatures, function(nm) {
+  unique(msig$gene_symbol[msig$gs_name == nm])
+})
+names(signature_genes) <- required_signatures
+
+signature_summary <- data.frame(
+  signature = names(signature_genes),
+  gene_count = lengths(signature_genes)
+)
+signature_summary
+saveRDS(signature_genes, file.path(results_dir, "primary_signature_genes.rds"))
+```
+
+# 3. Score each sample
+
+The score for a cell is the mean of log1p(normalized expression) over all signature genes that are present in the expression matrix. Genes that are present but not detected in a cell contribute zero, so the score is not restricted to detected genes. The number of signature genes found in each sample's matrix is recorded in `signature_gene_coverage.csv`.
+
+```{r scoring, message=FALSE, warning=FALSE}
+coverage_log <- list()
+
+score_sample <- function(sample_id) {
+  path <- file.path(matched_dir, paste0(sample_id, "_matched.rds"))
+  if (!file.exists(path)) stop("Missing matched file: ", path)
+
+  x <- readRDS(path)
+  counts <- x$counts
+  md <- as.data.frame(x$metadata)
+
+  if (!identical(colnames(counts), rownames(md))) {
+    stop("Cell order mismatch in ", sample_id, ". Run Notebook 4.")
+  }
+
+  # Use gene symbols from the saved feature table and retain one row per symbol.
+  features <- x$features
+  if (is.null(features) || !all(c("ensembl_id", "gene_symbol") %in% names(features))) {
+    stop("Feature annotation missing for ", sample_id, ". Re-run Notebook 3.")
+  }
+
+  symbols <- as.character(features$gene_symbol)
+  valid <- !is.na(symbols) & nzchar(symbols)
+  counts <- counts[valid, , drop = FALSE]
+  symbols <- symbols[valid]
+  keep <- !duplicated(symbols)
+  counts <- counts[keep, , drop = FALSE]
+  symbols <- symbols[keep]
+  rownames(counts) <- symbols
+
+  # Normalize sparsely; do not convert the full count matrix to a dense matrix.
+  library_size <- Matrix::colSums(counts)
+  if (any(library_size <= 0)) stop("Zero library size found in ", sample_id)
+  normalized <- counts %*% Matrix::Diagonal(x = 10000 / library_size)
+
+  score_set_by_cell <- function(genes, set_name) {
+    overlap <- intersect(genes, rownames(normalized))
+    if (length(overlap) == 0) stop("No signature genes found in ", sample_id)
+    coverage_log[[length(coverage_log) + 1]] <<- data.frame(
+      sample_id = sample_id,
+      signature = set_name,
+      genes_in_set = length(genes),
+      genes_found_in_matrix = length(overlap),
+      percent_found = round(100 * length(overlap) / length(genes), 1),
+      stringsAsFactors = FALSE
+    )
+    selected <- as.matrix(normalized[overlap, , drop = FALSE])
+    colMeans(log1p(selected))
+  }
+
+  out <- data.frame(
+    cell_id = rownames(md),
+    sample_id = sample_id,
+    donor = as.character(md$RNA_DonorID),
+    condition = as.character(md$RNA_Condition),
+    timepoint = as.character(md$RNA_Timepoint),
+    LSC_score = score_set_by_cell(signature_genes[["GAL_LEUKEMIC_STEM_CELL_UP"]],
+                                  "GAL_LEUKEMIC_STEM_CELL_UP"),
+    senescence_score = score_set_by_cell(signature_genes[["FRIDMAN_SENESCENCE_UP"]],
+                                         "FRIDMAN_SENESCENCE_UP"),
+    stringsAsFactors=FALSE
+  )
+  out
+}
+
+cell_scores <- do.call(rbind, lapply(expected_samples, score_sample))
+rownames(cell_scores) <- NULL
+write.csv(cell_scores, file.path(results_dir, "primary_cell_signature_scores.csv"),
+          row.names=FALSE)
+head(cell_scores)
+```
+
+# 3b. Signature gene coverage
+
+How many of the MSigDB genes in each signature were found in the expression matrix? A low percentage would mean the score reflects only part of the signature.
+
+```{r gene-coverage}
+signature_gene_coverage <- do.call(rbind, coverage_log)
+write.csv(signature_gene_coverage,
+          file.path(results_dir, "signature_gene_coverage.csv"),
+          row.names = FALSE)
+
+coverage_overview <- aggregate(
+  cbind(genes_in_set, genes_found_in_matrix, percent_found) ~ signature,
+  data = signature_gene_coverage,
+  FUN = function(x) c(min = min(x), max = max(x))
+)
+print(coverage_overview)
+
+if (any(signature_gene_coverage$percent_found < 80)) {
+  warning("Fewer than 80% of the genes in a signature were found in at least one sample. ",
+          "Review signature_gene_coverage.csv.")
+}
+```
+
+# 4. Sample-level correlation
+
+```{r correlations}
+sample_correlations <- do.call(rbind, lapply(split(cell_scores, cell_scores$sample_id), function(df) {
+  rho <- suppressWarnings(cor(df$LSC_score, df$senescence_score,
+                              method="spearman", use="complete.obs"))
+  data.frame(
+    sample_id=df$sample_id[1],
+    donor=df$donor[1],
+    condition=df$condition[1],
+    timepoint=df$timepoint[1],
+    cells=nrow(df),
+    spearman_rho=rho
+  )
+}))
+write.csv(sample_correlations,
+          file.path(results_dir, "sample_level_signature_correlations.csv"),
+          row.names=FALSE)
+sample_correlations
+```
+
+# 5. Interpretation
+
+These scores summarize expression of the predefined signatures. Correlation is descriptive and does not establish that one program causes the other. Cells from the same donor are not independent biological replicates; do not treat per-cell p-values as independent-replicate evidence.

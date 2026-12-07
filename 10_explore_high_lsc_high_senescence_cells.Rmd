@@ -1,0 +1,261 @@
+---
+title: "AML PDX: Explore High-LSC and High-Senescence Score Patterns"
+author: "Sibgha Mubeen"
+---
+
+# Purpose
+
+Explore whether cells fall into four score-pattern groups: high LSC-associated score only, high senescence-associated score only, high scores for both, or neither. This is an exploratory visualization, not a validated classification of functional leukemia stem cells or senescent cells.
+
+There is no universal biological cutoff for these signature scores. This notebook therefore uses within-dataset percentiles as an explicitly relative definition. Change the percentile only if you have a justified analysis plan.
+
+# 1. Load scores
+
+```{r setup}
+project_dir <- path.expand("~/Documents/AML_scRNA")
+analysis_dir <- file.path(project_dir, "biological_program_analysis")
+plot_dir <- file.path(analysis_dir, "plots")
+
+dir.create(analysis_dir, recursive = TRUE, showWarnings = FALSE)
+dir.create(plot_dir, recursive = TRUE, showWarnings = FALSE)
+
+scores <- read.csv(
+  file.path(analysis_dir, "primary_cell_signature_scores.csv"),
+  stringsAsFactors = FALSE
+)
+
+required_cols <- c(
+  "cell_id",
+  "sample_id",
+  "donor",
+  "condition",
+  "timepoint",
+  "LSC_score",
+  "senescence_score"
+)
+
+stopifnot(all(required_cols %in% names(scores)))
+```
+
+# 2. Define relative cutoffs
+
+The default is the 75th percentile for each score. In this notebook, “high” means in the top quarter of this dataset for that score, not above an established clinical or biological threshold.
+
+```{r thresholds}
+high_percentile <- 0.75
+
+lsc_cutoff <- unname(quantile(scores$LSC_score, probs = high_percentile, na.rm = TRUE))
+senescence_cutoff <- unname(quantile(scores$senescence_score, probs = high_percentile, na.rm = TRUE))
+
+data.frame(
+  score = c("LSC_score", "senescence_score"),
+  percentile_used = high_percentile,
+  cutoff = c(lsc_cutoff, senescence_cutoff)
+)
+```
+
+# 3. Assign the four exploratory patterns
+
+```{r classify}
+valid <- complete.cases(scores[, c("LSC_score", "senescence_score")])
+scores$score_pattern <- NA_character_
+
+lsc_high <- scores$LSC_score >= lsc_cutoff
+sen_high <- scores$senescence_score >= senescence_cutoff
+
+scores$score_pattern[valid & lsc_high & sen_high] <- "Both high"
+scores$score_pattern[valid & lsc_high & !sen_high] <- "LSC high only"
+scores$score_pattern[valid & !lsc_high & sen_high] <- "Senescence high only"
+scores$score_pattern[valid & !lsc_high & !sen_high] <- "Neither high"
+
+pattern_counts <- as.data.frame(
+  table(score_pattern = scores$score_pattern, useNA = "ifany"),
+  stringsAsFactors = FALSE
+)
+names(pattern_counts)[2] <- "n_cells"
+pattern_counts$percent_of_all_cells <- 100 * pattern_counts$n_cells / nrow(scores)
+
+pattern_counts
+
+write.csv(
+  pattern_counts,
+  file.path(analysis_dir, "exploratory_score_pattern_counts.csv"),
+  row.names = FALSE
+)
+
+write.csv(
+  data.frame(
+    high_percentile = high_percentile,
+    LSC_cutoff = lsc_cutoff,
+    senescence_cutoff = senescence_cutoff
+  ),
+  file.path(analysis_dir, "exploratory_score_pattern_cutoffs.csv"),
+  row.names = FALSE
+)
+```
+
+# 4. Visualize score patterns
+
+```{r scatter, fig.width=8, fig.height=6}
+if (!requireNamespace("ggplot2", quietly = TRUE)) {
+  stop("Install ggplot2 first with install.packages('ggplot2').")
+}
+library(ggplot2)
+
+plot_data <- scores[valid, ]
+
+p_patterns <- ggplot(
+  plot_data,
+  aes(x = LSC_score, y = senescence_score, colour = score_pattern)
+) +
+  geom_point(alpha = 0.25, size = 0.6) +
+  geom_vline(xintercept = lsc_cutoff, linetype = "dashed") +
+  geom_hline(yintercept = senescence_cutoff, linetype = "dashed") +
+  labs(
+    title = "Exploratory combinations of LSC and senescence scores",
+    subtitle = paste0("High = at or above the ", high_percentile * 100, "th percentile within this dataset"),
+    x = "LSC-associated signature score",
+    y = "Senescence-associated signature score",
+    colour = "Score pattern"
+  ) +
+  theme_classic(base_size = 12)
+
+print(p_patterns)
+
+ggsave(
+  file.path(plot_dir, "exploratory_LSC_senescence_score_patterns.png"),
+  p_patterns,
+  width = 8,
+  height = 6,
+  dpi = 300
+)
+```
+
+# 5. Compare patterns across samples
+
+```{r by-sample}
+pattern_by_sample <- as.data.frame(
+  table(sample_id = scores$sample_id, score_pattern = scores$score_pattern),
+  stringsAsFactors = FALSE
+)
+names(pattern_by_sample)[3] <- "n_cells"
+
+sample_totals <- aggregate(n_cells ~ sample_id, data = pattern_by_sample, FUN = sum)
+pattern_by_sample <- merge(
+  pattern_by_sample,
+  sample_totals,
+  by = "sample_id",
+  suffixes = c("", "_total")
+)
+pattern_by_sample$percent_within_sample <- 100 * pattern_by_sample$n_cells / pattern_by_sample$n_cells_total
+
+write.csv(
+  pattern_by_sample,
+  file.path(analysis_dir, "exploratory_score_patterns_by_sample.csv"),
+  row.names = FALSE
+)
+
+pattern_by_sample
+```
+
+```{r sample-pattern-plot, fig.width=10, fig.height=6}
+p_sample_patterns <- ggplot(
+  pattern_by_sample,
+  aes(x = sample_id, y = percent_within_sample, fill = score_pattern)
+) +
+  geom_col() +
+  labs(
+    title = "Relative score-pattern composition by sample",
+    x = "Sample",
+    y = "Cells within sample (%)",
+    fill = "Score pattern"
+  ) +
+  theme_classic(base_size = 12) +
+  theme(axis.text.x = element_text(angle = 45, hjust = 1))
+
+print(p_sample_patterns)
+
+ggsave(
+  file.path(plot_dir, "exploratory_score_patterns_by_sample.png"),
+  p_sample_patterns,
+  width = 10,
+  height = 6,
+  dpi = 300
+)
+```
+
+# 6. Sensitivity: cutoffs defined from Control cells only
+
+The cutoffs above are 75th percentiles of all cells pooled together, so treated and control cells are judged against a threshold that already contains treated cells. This section redefines "high" using only Control cells as the reference, then recomputes the pattern fractions per sample. The percentage of cells in each pattern can then be compared between Control and Treated samples on one common scale. The result is still exploratory and uses pooled donors.
+
+```{r control-reference, fig.width=11, fig.height=6}
+control_cells <- scores[valid & scores$condition == "Control", ]
+lsc_cutoff_control <- unname(quantile(control_cells$LSC_score, probs = high_percentile))
+sen_cutoff_control <- unname(quantile(control_cells$senescence_score, probs = high_percentile))
+
+data.frame(
+  reference = c("All cells (pooled)", "Control cells only"),
+  LSC_cutoff = c(lsc_cutoff, lsc_cutoff_control),
+  senescence_cutoff = c(senescence_cutoff, sen_cutoff_control)
+)
+
+lsc_high_c <- scores$LSC_score >= lsc_cutoff_control
+sen_high_c <- scores$senescence_score >= sen_cutoff_control
+scores$score_pattern_control_ref <- NA_character_
+scores$score_pattern_control_ref[valid & lsc_high_c & sen_high_c] <- "Both high"
+scores$score_pattern_control_ref[valid & lsc_high_c & !sen_high_c] <- "LSC high only"
+scores$score_pattern_control_ref[valid & !lsc_high_c & sen_high_c] <- "Senescence high only"
+scores$score_pattern_control_ref[valid & !lsc_high_c & !sen_high_c] <- "Neither high"
+
+pattern_by_sample_ctrl <- as.data.frame(
+  table(sample_id = scores$sample_id, score_pattern = scores$score_pattern_control_ref),
+  stringsAsFactors = FALSE
+)
+names(pattern_by_sample_ctrl)[3] <- "n_cells"
+totals_ctrl <- aggregate(n_cells ~ sample_id, data = pattern_by_sample_ctrl, FUN = sum)
+pattern_by_sample_ctrl <- merge(pattern_by_sample_ctrl, totals_ctrl,
+                                by = "sample_id", suffixes = c("", "_total"))
+pattern_by_sample_ctrl$percent_within_sample <-
+  100 * pattern_by_sample_ctrl$n_cells / pattern_by_sample_ctrl$n_cells_total
+
+design <- unique(scores[, c("sample_id", "donor", "condition", "timepoint")])
+design <- design[order(design$donor, design$condition, design$sample_id), ]
+pattern_by_sample_ctrl <- merge(pattern_by_sample_ctrl, design, by = "sample_id")
+pattern_by_sample_ctrl$sample_label <- factor(
+  paste0(pattern_by_sample_ctrl$sample_id, "\n", pattern_by_sample_ctrl$condition),
+  levels = paste0(design$sample_id, "\n", design$condition)
+)
+
+write.csv(
+  pattern_by_sample_ctrl,
+  file.path(analysis_dir, "exploratory_score_patterns_by_sample_control_reference.csv"),
+  row.names = FALSE
+)
+
+p_ctrl_ref <- ggplot(
+  pattern_by_sample_ctrl,
+  aes(x = sample_label, y = percent_within_sample, fill = score_pattern)
+) +
+  geom_col() +
+  facet_grid(. ~ donor, scales = "free_x", space = "free_x") +
+  labs(
+    title = "Score-pattern composition by sample (cutoffs from Control cells)",
+    subtitle = "High = at or above the 75th percentile of Control cells; samples grouped by donor",
+    x = NULL, y = "Cells within sample (%)", fill = "Score pattern"
+  ) +
+  theme_classic(base_size = 12)
+
+print(p_ctrl_ref)
+
+ggsave(
+  file.path(plot_dir, "exploratory_score_patterns_by_sample_control_reference.png"),
+  p_ctrl_ref, width = 11, height = 6, dpi = 300
+)
+```
+
+# Interpretation notes
+
+- These categories are based on relative score cutoffs, not experimentally validated cell-state labels.
+- “Both high” does not prove that one cell is simultaneously a functional leukemia stem cell and truly senescent.
+- The pattern proportions can vary with score normalization, gene-set coverage, annotation, sample composition, and the chosen percentile.
+- Use this as an exploratory supplement, not as the primary test of association.

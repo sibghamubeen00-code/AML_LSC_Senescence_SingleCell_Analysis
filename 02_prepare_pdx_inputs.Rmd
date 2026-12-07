@@ -1,0 +1,84 @@
+---
+title: "AML PDX Input Preparation"
+author: "Sibgha Mubeen"
+---
+
+# Purpose
+
+Locate the supplied GSE185834 matrix files and prepare a predictable input layout for matching. This notebook does not overwrite source files.
+
+# 1. Paths and expected samples
+
+```{r setup}
+project_dir <- path.expand("~/Documents/AML_scRNA")
+pdx_dir <- file.path(project_dir, "PDX")
+prepared_dir <- file.path(pdx_dir, "prepared_10x")
+dir.create(prepared_dir, recursive = TRUE, showWarnings = FALSE)
+
+expected_samples <- c(
+  "M52", "M53", "M54", "M55",
+  "M60", "M61", "M62", "M63",
+  "M68", "M69", "M70", "M71",
+  "M76", "M77", "M78", "M79"
+)
+
+list.files(pdx_dir, recursive = FALSE)
+```
+
+# 2. Find archive and extracted files
+
+```{r locate-files}
+tar_files <- list.files(pdx_dir, pattern = "\\.tar$", full.names = TRUE, ignore.case = TRUE)
+matrix_files <- list.files(pdx_dir, pattern = "matrix\\.mtx(\\.gz)?$", recursive = TRUE,
+                           full.names = TRUE, ignore.case = TRUE)
+feature_files <- list.files(pdx_dir, pattern = "(features|genes)\\.tsv(\\.gz)?$", recursive = TRUE,
+                            full.names = TRUE, ignore.case = TRUE)
+barcode_files <- list.files(pdx_dir, pattern = "barcodes\\.tsv(\\.gz)?$", recursive = TRUE,
+                            full.names = TRUE, ignore.case = TRUE)
+
+```
+
+# 3. Extract the supplied archive if needed
+
+```{r extract-archive}
+# Extraction is only performed if no matrix files were found.
+if (length(matrix_files) == 0 && length(tar_files) > 0) {
+  archive_to_extract <- tar_files[1]
+  extract_dir <- file.path(pdx_dir, "GSE185834_extracted")
+  dir.create(extract_dir, recursive = TRUE, showWarnings = FALSE)
+
+  utils::untar(archive_to_extract, exdir = extract_dir)
+
+  matrix_files <- list.files(extract_dir, pattern = "matrix\\.mtx(\\.gz)?$",
+                             recursive = TRUE, full.names = TRUE, ignore.case = TRUE)
+  feature_files <- list.files(extract_dir, pattern = "(features|genes)\\.tsv(\\.gz)?$",
+                              recursive = TRUE, full.names = TRUE, ignore.case = TRUE)
+  barcode_files <- list.files(extract_dir, pattern = "barcodes\\.tsv(\\.gz)?$",
+                              recursive = TRUE, full.names = TRUE, ignore.case = TRUE)
+}
+
+```
+
+# 4. Inventory files by sample label
+
+```{r inventory}
+file_inventory <- data.frame(
+  file = c(matrix_files, feature_files, barcode_files),
+  type = c(rep("matrix", length(matrix_files)),
+           rep("features", length(feature_files)),
+           rep("barcodes", length(barcode_files))),
+  stringsAsFactors = FALSE
+)
+
+file_inventory
+write.csv(file_inventory, file.path(project_dir, "Rmd2_input_file_inventory.csv"),
+          row.names = FALSE)
+
+if (length(matrix_files) == 0 || length(feature_files) == 0 || length(barcode_files) == 0) {
+  stop("Could not find all matrix/features/barcodes files. Review Rmd2_input_file_inventory.csv and the PDX folder contents.")
+}
+```
+
+# 5. Next step
+
+This notebook only inventories the source files. The next notebook matches each sample's matrix columns to the metadata cell identifiers. File naming conventions differ across GEO downloads, so do not rename files manually before reviewing the inventory.

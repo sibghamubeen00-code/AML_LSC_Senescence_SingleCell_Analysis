@@ -1,0 +1,132 @@
+---
+title: "AML PDX: Inspect Cell-Population Annotations"
+author: "Sibgha Mubeen"
+---
+
+# Purpose
+
+Inspect the available `Gate` and SingleR annotation columns before choosing a cell-population variable for the LSC-versus-senescence analysis. This notebook does not modify existing matched datasets or signature scores.
+
+# 1. Load the scores and metadata
+
+```{r setup}
+project_dir <- path.expand("~/Documents/AML_scRNA")
+analysis_dir <- file.path(project_dir, "biological_program_analysis")
+score_file <- file.path(analysis_dir, "primary_cell_signature_scores.csv")
+metadata_file <- file.path(project_dir, "PDX", "GSE185834_PDX_metadata.rds")
+
+stopifnot(file.exists(score_file), file.exists(metadata_file))
+
+scores <- read.csv(score_file, stringsAsFactors = FALSE)
+metadata <- readRDS(metadata_file)
+
+dim(scores)
+dim(metadata)
+names(metadata)
+```
+
+# 2. Find candidate annotation columns
+
+```{r annotation-columns}
+annotation_columns <- grep(
+  "Gate|SingleR|label|cell.?type|annotation|population",
+  names(metadata),
+  value = TRUE,
+  ignore.case = TRUE
+)
+
+annotation_columns
+```
+
+# 3. Count labels in each annotation
+
+```{r annotation-counts}
+annotation_counts <- do.call(
+  rbind,
+  lapply(annotation_columns, function(column) {
+    tab <- as.data.frame(
+      table(label = as.character(metadata[[column]]), useNA = "ifany"),
+      stringsAsFactors = FALSE
+    )
+    names(tab)[2] <- "n_cells"
+    tab$annotation_column <- column
+    tab[, c("annotation_column", "label", "n_cells")]
+  })
+)
+
+annotation_counts <- annotation_counts[
+  order(annotation_counts$annotation_column, -annotation_counts$n_cells),
+]
+
+# Number of distinct labels in each annotation column
+labels_per_column <- tapply(
+  annotation_counts$label,
+  annotation_counts$annotation_column,
+  function(x) length(unique(x[!is.na(x)]))
+)
+print(data.frame(annotation_column = names(labels_per_column),
+                 distinct_labels = as.integer(labels_per_column)), row.names = FALSE)
+
+# A wide console width keeps all three columns visible in the knitted report.
+old_width <- options(width = 200)
+print(annotation_counts, row.names = FALSE)
+options(old_width)
+
+write.csv(
+  annotation_counts,
+  file.path(analysis_dir, "cell_population_annotation_counts.csv"),
+  row.names = FALSE
+)
+```
+
+# 4. Check cell identifiers
+
+```{r identifier-check}
+score_ids <- as.character(scores$cell_id)
+metadata_ids <- rownames(metadata)
+
+data.frame(
+  score_rows = nrow(scores),
+  metadata_rows = nrow(metadata),
+  score_ids_found_in_metadata = sum(score_ids %in% metadata_ids),
+  score_ids_not_found_in_metadata = sum(!score_ids %in% metadata_ids),
+  duplicated_score_ids = sum(duplicated(score_ids)),
+  duplicated_metadata_ids = sum(duplicated(metadata_ids))
+)
+```
+
+# 5. Save a compact report
+
+```{r save-report}
+summary_report <- data.frame(
+  item = c(
+    "score_rows",
+    "metadata_rows",
+    "matched_score_ids",
+    "unmatched_score_ids",
+    "candidate_annotation_columns"
+  ),
+  value = c(
+    nrow(scores),
+    nrow(metadata),
+    sum(score_ids %in% metadata_ids),
+    sum(!score_ids %in% metadata_ids),
+    paste(annotation_columns, collapse = "; ")
+  )
+)
+
+write.csv(
+  summary_report,
+  file.path(analysis_dir, "cell_population_annotation_inspection_summary.csv"),
+  row.names = FALSE
+)
+
+summary_report
+```
+
+# Interpretation notes
+
+- `Gate` is a broad two-group label (`Bulk` and `GFPlow` in the current inspection), not a detailed cell-type annotation.
+- SingleR annotations provide hematopoietic cell-type or progenitor labels. Refined annotations are more detailed, but some groups are extremely small.
+- For the population analysis, choose a biologically interpretable SingleR column and report group sizes. Do not interpret very small groups as robust populations.
+- No biological conclusion is made in this notebook.

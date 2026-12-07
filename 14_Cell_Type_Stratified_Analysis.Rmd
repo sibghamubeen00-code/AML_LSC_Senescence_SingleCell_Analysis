@@ -1,0 +1,352 @@
+---
+title: "AML PDX: Cell-Type-Stratified LSC and Senescence Analysis"
+author: "Sibgha Mubeen"
+---
+
+# Purpose
+
+tests whether the relationship between leukemia-stem-cell-like (LSC) and senescence-associated scores differs across annotated cell populations. The analysis is descriptive and does not establish that a cell is senescent or that treatment caused a change.
+
+# 1. Load inputs and prepare analysis table
+
+this chunk loads the existing per-cell signature scores and PDX metadata, matches cells by identifier, and identifies the annotation column. It reports how many cells remain after matching.
+
+```{r setup, message=FALSE, warning=FALSE}
+# This chunk defines the project paths and loads the packages used below.
+# Its output is the confirmed input/output locations for this analysis.
+project_dir <- path.expand("~/Documents/AML_scRNA")
+integrated_dir <- file.path(project_dir, "LSC_Senescence_Integrated_Results")
+results_dir <- file.path(integrated_dir, "results")
+plots_dir <- file.path(integrated_dir, "plots")
+dir.create(results_dir, recursive = TRUE, showWarnings = FALSE)
+dir.create(plots_dir, recursive = TRUE, showWarnings = FALSE)
+
+required_packages <- c("ggplot2", "dplyr", "tidyr", "readr", "stringr")
+missing_packages <- required_packages[!vapply(required_packages, requireNamespace, logical(1), quietly = TRUE)]
+if (length(missing_packages)) {
+  stop("Install these packages before knitting: ", paste(missing_packages, collapse = ", "))
+}
+library(ggplot2)
+library(dplyr)
+library(tidyr)
+library(readr)
+library(stringr)
+
+scores_path <- file.path(project_dir, "biological_program_analysis", "primary_cell_signature_scores.csv")
+metadata_path <- file.path(project_dir, "PDX", "GSE185834_PDX_metadata.rds")
+if (!file.exists(scores_path)) stop("Could not find score input: ", scores_path)
+if (!file.exists(metadata_path)) stop("Could not find metadata input: ", metadata_path)
+
+scores_raw <- readr::read_csv(scores_path, show_col_types = FALSE)
+metadata_raw <- readRDS(metadata_path)
+
+# Standardize likely score-column names while preserving the source columns.
+if (!"cell_id" %in% names(scores_raw)) {
+  scores_raw$cell_id <- rownames(scores_raw)
+}
+if (is.null(scores_raw$cell_id) || all(is.na(scores_raw$cell_id))) {
+  stop("Score table must contain a cell_id column or cell IDs as row names.")
+}
+if (!"LSC_score" %in% names(scores_raw)) {
+  candidate <- intersect(c("score_126High", "mean_LSC_score", "LSC_signature_score"), names(scores_raw))
+  if (length(candidate)) scores_raw$LSC_score <- scores_raw[[candidate[1]]]
+}
+if (!"senescence_score" %in% names(scores_raw)) {
+  candidate <- intersect(c("mean_senescence_score", "score_senescence", "senescence_signature_score"), names(scores_raw))
+  if (length(candidate)) scores_raw$senescence_score <- scores_raw[[candidate[1]]]
+}
+if (!all(c("LSC_score", "senescence_score") %in% names(scores_raw))) {
+  stop("Could not identify LSC_score and senescence_score in primary_cell_signature_scores.csv. Found columns: ",
+       paste(names(scores_raw), collapse = ", "))
+}
+
+# Metadata row names in this project contain the cell identifiers.
+metadata <- as.data.frame(metadata_raw)
+metadata$cell_id <- rownames(metadata)
+if (is.null(metadata$cell_id) || anyNA(metadata$cell_id)) {
+  stop("Metadata row names could not be used as cell IDs.")
+}
+# Resolve sample and annotation columns from known metadata conventions.
+pick_column <- function(data, candidates, required = TRUE) {
+  found <- candidates[candidates %in% names(data)]
+  if (length(found)) return(found[1])
+  if (required) stop("Could not find any expected column: ", paste(candidates, collapse = ", "))
+  NA_character_
+}
+sample_col <- pick_column(metadata, c("sample_id", "orig.ident", "sample"))
+donor_col <- pick_column(metadata, c("donor", "RNA_DonorID", "DonorID"), required = FALSE)
+condition_col <- pick_column(metadata, c("condition", "RNA_Condition", "Condition"), required = FALSE)
+timepoint_col <- pick_column(metadata, c("timepoint", "RNA_Timepoint", "Timepoint"), required = FALSE)
+# Broad (unrefined) Novershtern labels are used first so that this notebook matches
+# Notebook 12 and the README (13 broad annotated populations plus unannotated cells).
+# The refined labels (29 populations,
+# used in Notebook 09) are only a fallback if the broad column is missing.
+annotation_col <- pick_column(metadata, c("SingleR_NovershternHematopoieticData_labels",
+                                           "SingleRrefined_NovershternHematopoieticData_labels",
+                                           "SingleR_labels", "cell_type"), required = FALSE)
+
+meta <- tibble(
+  cell_id = as.character(metadata$cell_id),
+  sample_id = as.character(metadata[[sample_col]]),
+  donor = if (!is.na(donor_col)) as.character(metadata[[donor_col]]) else NA_character_,
+  condition = if (!is.na(condition_col)) as.character(metadata[[condition_col]]) else NA_character_,
+  timepoint = if (!is.na(timepoint_col)) as.character(metadata[[timepoint_col]]) else NA_character_,
+  cell_type = if (!is.na(annotation_col)) as.character(metadata[[annotation_col]]) else "Annotation unavailable"
+)
+# Make sample IDs consistent with score table IDs where a sample prefix is embedded in the cell ID.
+meta <- meta %>%
+  mutate(sample_id = if_else(is.na(sample_id) | sample_id == "",
+                             str_extract(cell_id, "^(M[0-9]+)"), sample_id))
+score_cols <- scores_raw %>%
+  transmute(cell_id = as.character(cell_id),
+            LSC_score = as.numeric(LSC_score),
+            senescence_score = as.numeric(senescence_score))
+analysis_cells <- score_cols %>%
+  inner_join(meta, by = "cell_id") %>%
+  filter(is.finite(LSC_score), is.finite(senescence_score))
+
+if (!nrow(analysis_cells)) {
+  stop("No matched cells after joining score and metadata cell IDs. Inspect cell_id formats before proceeding.")
+}
+cat("Matched cells:", nrow(analysis_cells), "\n")
+cat("Samples:", n_distinct(analysis_cells$sample_id), "\n")
+cat("Donors:", n_distinct(analysis_cells$donor, na.rm = TRUE), "\n")
+cat("Annotation column used:", annotation_col, "\n")
+cat("Distinct cell types:", n_distinct(analysis_cells$cell_type, na.rm = TRUE), "\n")
+```
+
+
+# 2. Summarize scores by annotated population
+
+This chunk calculates cell counts and mean/median scores for each cell type and treatment condition. The CSV is the main numerical output for population-level inspection.
+
+```{r population-summary}
+population_summary <- analysis_cells %>%
+  filter(!is.na(cell_type), cell_type != "", !is.na(condition)) %>%
+  group_by(cell_type, condition) %>%
+  summarise(
+    n_cells = n(),
+    n_samples = n_distinct(sample_id),
+    n_donors = n_distinct(donor, na.rm = TRUE),
+    mean_LSC_score = mean(LSC_score),
+    median_LSC_score = median(LSC_score),
+    mean_senescence_score = mean(senescence_score),
+    median_senescence_score = median(senescence_score),
+    .groups = "drop"
+  ) %>%
+  arrange(cell_type, condition)
+
+write_csv(population_summary, file.path(results_dir, "14_Cell_Type_Stratified_Score_Summary.csv"))
+print(population_summary, n = 50)
+```
+
+# 3. Estimate within-population score associations
+
+This chunk calculates Spearman correlations separately for each cell type. Correlations are reported only when a population contains at least 20 cells and both scores vary.
+
+```{r population-correlations}
+population_correlations <- analysis_cells %>%
+  filter(!is.na(cell_type), cell_type != "") %>%
+  group_by(cell_type) %>%
+  group_modify(~{
+    dat <- .x
+    if (nrow(dat) < 20 ||
+        dplyr::n_distinct(dat$LSC_score) < 2 ||
+        dplyr::n_distinct(dat$senescence_score) < 2) {
+      return(tibble(n_cells = nrow(dat), spearman_rho = NA_real_, p_value = NA_real_))
+    }
+    test <- suppressWarnings(cor.test(dat$LSC_score, dat$senescence_score, method = "spearman", exact = FALSE))
+    tibble(n_cells = nrow(dat), spearman_rho = unname(test$estimate), p_value = test$p.value)
+  }) %>%
+  ungroup() %>%
+  mutate(FDR = p.adjust(p_value, method = "BH")) %>%
+  arrange(p_value)
+
+write_csv(population_correlations, file.path(results_dir, "14_Cell_Type_Stratified_Spearman_Correlations.csv"))
+print(population_correlations, n = 50)
+```
+
+# 4. Plot population-level score distributions
+
+This chunk saves two boxplots showing the distributions of LSC and senescence-associated scores across conditions and annotated populations. These plots are descriptive; cells are nested within samples and donors.
+
+```{r population-plots, fig.width=12, fig.height=7}
+# These plots compare LSC-like and senescence-associated scores across
+# cell populations, using colour to distinguish treatment conditions.
+
+condition_colors <- c(
+  "Control" = "#377EB8",
+  "Treated" = "#E41A1C"
+)
+
+# Plot only populations with enough cells in BOTH conditions; tiny groups give
+# unreadable single-line boxes. All populations remain in the CSV outputs above.
+min_cells_per_condition_for_plot <- 30
+plot_cell_types <- analysis_cells %>%
+  filter(!is.na(cell_type), cell_type != "", !is.na(condition)) %>%
+  count(cell_type, condition) %>%
+  pivot_wider(names_from = condition, values_from = n, values_fill = 0) %>%
+  filter(Control >= min_cells_per_condition_for_plot,
+         Treated >= min_cells_per_condition_for_plot) %>%
+  pull(cell_type)
+plot_cells <- analysis_cells %>% filter(cell_type %in% plot_cell_types)
+cat("Populations plotted:", length(plot_cell_types), "\n")
+
+p_lsc <- ggplot(
+  plot_cells,
+  aes(x = condition, y = LSC_score, fill = condition, color = condition)
+) +
+  geom_boxplot(outlier.shape = NA, alpha = 0.65) +
+  geom_jitter(width = 0.15, alpha = 0.12, size = 0.25) +
+  facet_wrap(~cell_type, scales = "free_y", labeller = label_wrap_gen(24)) +
+  scale_fill_manual(values = condition_colors) +
+  scale_color_manual(values = condition_colors) +
+  labs(
+    title = "LSC-like scores by cell population and condition",
+    subtitle = "Populations with at least 30 cells in both conditions; exploratory (cells are nested in samples)",
+    x = "Condition",
+    y = "LSC-like score",
+    fill = "Condition",
+    color = "Condition"
+  ) +
+  theme_bw() +
+  theme(axis.text.x = element_text(angle = 35, hjust = 1))
+
+ggsave(
+  file.path(plots_dir, "14_LSC_Scores_by_Cell_Type_and_Condition.png"),
+  p_lsc, width = 12, height = 8, dpi = 300
+)
+
+
+p_sen <- ggplot(
+  plot_cells,
+  aes(x = condition, y = senescence_score, fill = condition, color = condition)
+) +
+  geom_boxplot(outlier.shape = NA, alpha = 0.65) +
+  geom_jitter(width = 0.15, alpha = 0.12, size = 0.25) +
+  facet_wrap(~cell_type, scales = "free_y", labeller = label_wrap_gen(24)) +
+  scale_fill_manual(values = condition_colors) +
+  scale_color_manual(values = condition_colors) +
+  labs(
+    title = "Senescence-associated scores by cell population and condition",
+    subtitle = "Populations with at least 30 cells in both conditions; exploratory (cells are nested in samples)",
+    x = "Condition",
+    y = "Senescence-associated score",
+    fill = "Condition",
+    color = "Condition"
+  ) +
+  theme_bw() +
+  theme(axis.text.x = element_text(angle = 35, hjust = 1))
+
+ggsave(
+  file.path(plots_dir, "14_Senescence_Scores_by_Cell_Type_and_Condition.png"),
+  p_sen, width = 12, height = 8, dpi = 300
+)
+
+p_lsc
+p_sen
+```
+
+# 5. Cell-type composition of each sample
+
+This chunk shows the proportion of cells in each annotated population for every sample, grouped by donor and timepoint. If treatment changes the mix of cell types, a change in a sample's average score could reflect composition rather than a change within cells. The figure is a composition check, not a test.
+
+```{r composition-by-sample, fig.width=12, fig.height=6}
+sample_levels <- analysis_cells %>%
+  filter(!is.na(sample_id), !is.na(donor), !is.na(condition), !is.na(timepoint)) %>%
+  distinct(sample_id, donor, condition, timepoint) %>%
+  arrange(donor, condition, sample_id) %>%
+  mutate(sample_label = paste0(sample_id, "\n", condition),
+         panel = paste(donor, timepoint, sep = " - "))
+
+composition <- analysis_cells %>%
+  filter(!is.na(cell_type), cell_type != "") %>%
+  count(sample_id, cell_type, name = "n_cells") %>%
+  group_by(sample_id) %>%
+  mutate(proportion = n_cells / sum(n_cells)) %>%
+  ungroup() %>%
+  inner_join(sample_levels, by = "sample_id") %>%
+  mutate(sample_label = factor(sample_label, levels = sample_levels$sample_label))
+
+write_csv(composition, file.path(results_dir, "14_Cell_Type_Composition_by_Sample.csv"))
+
+p_composition <- ggplot(composition, aes(x = sample_label, y = proportion, fill = cell_type)) +
+  geom_col(width = 0.85) +
+  facet_grid(. ~ panel, scales = "free_x", space = "free_x") +
+  scale_y_continuous(labels = function(x) paste0(round(100 * x), "%"), expand = c(0, 0)) +
+  labs(title = "Cell-type composition by sample",
+       subtitle = "Each bar = one sample; panels group samples by donor and timepoint",
+       x = NULL, y = "Cells in sample", fill = "Population") +
+  theme_bw(base_size = 11) +
+  theme(strip.background = element_rect(fill = "grey90"),
+        legend.key.size = unit(0.4, "cm"))
+
+ggsave(file.path(plots_dir, "14_Cell_Type_Composition_by_Sample.png"),
+       p_composition, width = 12, height = 6, dpi = 300)
+p_composition
+```
+
+# 6. Donor-level treated-minus-control differences within cell types
+
+For each donor and timepoint, this chunk averages sample-level means within each cell type and condition, then subtracts control from treated. A cell type is used for a sample only when that sample contains at least 20 cells of that type, and a donor contributes a cell type only when both conditions pass that cutoff. Red tiles mean higher scores in treated samples. Consistency across donors matters more than any single tile.
+
+```{r donor-celltype-difference-heatmaps, fig.width=9, fig.height=6}
+min_cells_per_sample_type <- 20
+
+sample_type_means <- analysis_cells %>%
+  filter(!is.na(cell_type), cell_type != "",
+         !is.na(donor), !is.na(condition), !is.na(timepoint)) %>%
+  group_by(donor, timepoint, condition, sample_id, cell_type) %>%
+  summarise(n_cells = n(),
+            LSC = mean(LSC_score),
+            SEN = mean(senescence_score),
+            .groups = "drop") %>%
+  filter(n_cells >= min_cells_per_sample_type)
+
+donor_type_diff <- sample_type_means %>%
+  group_by(donor, timepoint, cell_type, condition) %>%
+  summarise(LSC = mean(LSC), SEN = mean(SEN), n_samples = n(), .groups = "drop") %>%
+  pivot_wider(names_from = condition, values_from = c(LSC, SEN, n_samples),
+              names_sep = "__") %>%
+  filter(!is.na(LSC__Control), !is.na(LSC__Treated)) %>%
+  mutate(diff_LSC = LSC__Treated - LSC__Control,
+         diff_SEN = SEN__Treated - SEN__Control,
+         donor_timepoint = paste(donor, timepoint, sep = "\n"))
+
+write_csv(donor_type_diff %>% select(donor, timepoint, cell_type, diff_LSC, diff_SEN),
+          file.path(results_dir, "14_Donor_Cell_Type_Treated_Minus_Control.csv"))
+
+make_diff_heatmap <- function(data, value_col, title, file_name) {
+  p <- ggplot(data, aes(x = donor_timepoint, y = cell_type, fill = .data[[value_col]])) +
+    geom_tile(colour = "white") +
+    geom_text(aes(label = sprintf("%.3f", .data[[value_col]])), size = 2.8) +
+    scale_fill_gradient2(low = "#377EB8", mid = "white", high = "#E41A1C",
+                         midpoint = 0, name = "Treated -\ncontrol") +
+    labs(title = title,
+         subtitle = "Blank = cell type not present with enough cells in both conditions",
+         x = NULL, y = NULL) +
+    theme_minimal(base_size = 11) +
+    theme(panel.grid = element_blank())
+  ggsave(file.path(plots_dir, file_name), p, width = 9, height = 6, dpi = 300)
+  p
+}
+
+if (nrow(donor_type_diff) > 0) {
+  p_diff_lsc <- make_diff_heatmap(donor_type_diff, "diff_LSC",
+    "LSC-like score: treated minus control, by donor and cell type",
+    "14_Donor_by_Cell_Type_Difference_LSC.png")
+  p_diff_sen <- make_diff_heatmap(donor_type_diff, "diff_SEN",
+    "Senescence-associated score: treated minus control, by donor and cell type",
+    "14_Donor_by_Cell_Type_Difference_Senescence.png")
+  print(p_diff_lsc)
+  print(p_diff_sen)
+} else {
+  cat("No cell type had enough cells in both conditions for any donor.\n")
+}
+```
+
+# 7. Interpretation notes
+
+- Differences between conditions should be checked against donor and sample composition.
+- Cell-level tests can exaggerate certainty because cells from the same sample are not independent biological replicates.
+- Use donor/sample summaries for treatment comparisons and treat these cell-type summaries as exploratory.

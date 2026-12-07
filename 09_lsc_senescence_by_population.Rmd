@@ -1,0 +1,371 @@
+---
+title: "AML PDX: LSC and Senescence Scores by Cell Population"
+author: "Sibgha Mubeen"
+---
+
+# Purpose
+
+Compare LSC-associated and senescence-associated scores across annotated hematopoietic populations.
+
+1. Between populations: Do populations with higher mean LSC scores also have higher mean senescence scores?
+2. Within populations: Among cells with the same annotation, do the two scores tend to vary together?
+
+Population labels are computational annotations and are not guaranteed to represent exact biological identities. Small groups are included in descriptive summaries but excluded from within-population correlation calculations when they do not meet the minimum cell-count requirement.
+
+# 1. Load scores and metadata
+
+```{r setup}
+project_dir <- path.expand("~/Documents/AML_scRNA")
+analysis_dir <- file.path(project_dir, "biological_program_analysis")
+plot_dir <- file.path(analysis_dir, "plots")
+
+dir.create(analysis_dir, recursive = TRUE, showWarnings = FALSE)
+dir.create(plot_dir, recursive = TRUE, showWarnings = FALSE)
+
+scores <- read.csv(
+  file.path(analysis_dir, "primary_cell_signature_scores.csv"),
+  stringsAsFactors = FALSE
+)
+
+metadata <- readRDS(
+  file.path(project_dir, "PDX", "GSE185834_PDX_metadata.rds")
+)
+
+# NOTE: this notebook uses the REFINED Novershtern labels (29 populations).
+# Notebooks 12 and 14 use the unrefined SingleR_NovershternHematopoieticData_labels
+# (13 broad annotated populations plus 31 unannotated cells). Keep the two label sets
+# separate when reporting results.
+population_column <- "SingleRrefined_NovershternHematopoieticData_labels"
+
+# Minimum number of cells required for a within-population correlation.
+minimum_cells_for_within_population_correlation <- 30
+
+if (!population_column %in% names(metadata)) {
+  stop(
+    "Annotation column not found: ",
+    population_column,
+    "\nCheck names(metadata) and update population_column."
+  )
+}
+
+if (!all(c("cell_id", "LSC_score", "senescence_score") %in% names(scores))) {
+  stop("The score table must contain cell_id, LSC_score, and senescence_score.")
+}
+
+library(ggplot2)
+```
+
+# 2. Join annotation to score table by cell ID
+
+```{r join}
+metadata_df <- as.data.frame(metadata)
+metadata_df$cell_id <- rownames(metadata_df)
+
+if (anyDuplicated(scores$cell_id)) {
+  stop("Duplicate cell IDs in scores.")
+}
+
+if (anyDuplicated(metadata_df$cell_id)) {
+  stop("Duplicate cell IDs in metadata.")
+}
+
+annotation_df <- metadata_df[, c("cell_id", population_column), drop = FALSE]
+names(annotation_df)[2] <- "population"
+
+joined <- merge(scores, annotation_df, by = "cell_id", all.x = TRUE, sort = FALSE)
+
+cat("Score rows:", nrow(scores), "\n")
+cat("Joined rows:", nrow(joined), "\n")
+cat("Cells without annotation:", sum(is.na(joined$population)), "\n")
+
+stopifnot(nrow(joined) == nrow(scores))
+
+joined$population <- as.character(joined$population)
+
+joined <- joined[
+  !is.na(joined$population) &
+    !is.na(joined$LSC_score) &
+    !is.na(joined$senescence_score),
+]
+
+cat("Cells retained for analysis:", nrow(joined), "\n")
+cat("Distinct annotated populations:", length(unique(joined$population)), "\n")
+```
+
+# 3. Population sizes and score summaries
+
+```{r population-summary}
+population_summary <- do.call(
+  rbind,
+  lapply(split(joined, joined$population), function(d) {
+    data.frame(
+      population = d$population[1],
+      n_cells = nrow(d),
+      mean_LSC_score = mean(d$LSC_score),
+      median_LSC_score = median(d$LSC_score),
+      sd_LSC_score = sd(d$LSC_score),
+      mean_senescence_score = mean(d$senescence_score),
+      median_senescence_score = median(d$senescence_score),
+      sd_senescence_score = sd(d$senescence_score)
+    )
+  })
+)
+
+population_summary <- population_summary[order(-population_summary$n_cells), ]
+
+print(population_summary, row.names = FALSE)
+
+write.csv(
+  population_summary,
+  file.path(analysis_dir, "LSC_senescence_summary_by_population.csv"),
+  row.names = FALSE
+)
+```
+
+# 4. Between-population association
+
+Each point represents the mean scores for one annotated population. Point size represents the number of cells. Different colours identify different populations.
+
+The correlation between population means is descriptive. Populations are not independent biological replicates, and their definitions depend on the annotation method.
+
+```{r between-population-plot, fig.width=10, fig.height=7}
+# Only populations with enough cells are used here; a population of 3 cells would
+# carry the same weight as one of 30,000 cells in an unweighted comparison of means.
+population_summary_between <- population_summary[
+  population_summary$n_cells >= minimum_cells_for_within_population_correlation, ]
+cat("Populations used:", nrow(population_summary_between), "of", nrow(population_summary), "\n")
+
+p_between <- ggplot(
+  population_summary_between,
+  aes(
+    x = mean_LSC_score,
+    y = mean_senescence_score,
+    size = n_cells
+  )
+) +
+  geom_point(alpha = 0.85, colour = "#2878B5") +
+  geom_text(
+    aes(label = population),
+    check_overlap = TRUE,
+    nudge_y = 0.01,
+    size = 3,
+    show.legend = FALSE
+  ) +
+  labs(
+    title = "Mean LSC and Senescence Scores by Cell Population",
+    subtitle = "Each point represents one annotated population with at least 30 cells",
+    x = "Mean LSC-associated score",
+    y = "Mean senescence-associated score",
+    size = "Number of cells"
+  ) +
+  theme_classic(base_size = 12) +
+  theme(
+    plot.title = element_text(face = "bold"),
+    legend.position = "right"
+  )
+
+print(p_between)
+
+ggsave(
+  file.path(plot_dir, "LSC_vs_senescence_population_means.png"),
+  p_between,
+  width = 10,
+  height = 7,
+  dpi = 300
+)
+
+if (nrow(population_summary_between) >= 3) {
+  between_test <- cor.test(
+    population_summary_between$mean_LSC_score,
+    population_summary_between$mean_senescence_score,
+    method = "spearman",
+    exact = FALSE
+  )
+
+  between_result <- data.frame(
+    annotation_column = population_column,
+    n_populations = nrow(population_summary_between),
+    spearman_rho = unname(between_test$estimate),
+    p_value = between_test$p.value,
+    interpretation = paste(
+      "Descriptive association among population means;",
+      "not a donor-level inferential test"
+    )
+  )
+} else {
+  between_result <- data.frame(
+    annotation_column = population_column,
+    n_populations = nrow(population_summary_between),
+    spearman_rho = NA_real_,
+    p_value = NA_real_,
+    interpretation = "Too few populations to calculate a useful correlation"
+  )
+}
+
+print(between_result)
+
+write.csv(
+  between_result,
+  file.path(analysis_dir, "LSC_senescence_between_population_spearman.csv"),
+  row.names = FALSE
+)
+```
+
+# 5. Within-population Spearman correlations
+
+For each population, this section calculates the Spearman correlation between LSC and senescence scores.
+
+Groups with fewer than the configured minimum number of cells, or without variation in either score, are not tested. The resulting p-values are descriptive because cells are nested within samples and donors.
+
+```{r within-population-correlations}
+population_correlations <- do.call(
+  rbind,
+  lapply(split(joined, joined$population), function(d) {
+    n <- nrow(d)
+
+    if (
+      n < minimum_cells_for_within_population_correlation ||
+      length(unique(d$LSC_score)) < 2 ||
+      length(unique(d$senescence_score)) < 2
+    ) {
+      return(
+        data.frame(
+          population = d$population[1],
+          n_cells = n,
+          spearman_rho = NA_real_,
+          p_value = NA_real_,
+          note = paste0(
+            "Not tested: fewer than ",
+            minimum_cells_for_within_population_correlation,
+            " cells or no score variation"
+          )
+        )
+      )
+    }
+
+    test <- suppressWarnings(
+      cor.test(
+        d$LSC_score,
+        d$senescence_score,
+        method = "spearman",
+        exact = FALSE
+      )
+    )
+
+    data.frame(
+      population = d$population[1],
+      n_cells = n,
+      spearman_rho = unname(test$estimate),
+      p_value = test$p.value,
+      note = "Descriptive within-population association"
+    )
+  })
+)
+
+population_correlations$FDR <- p.adjust(population_correlations$p_value, method = "BH")
+
+population_correlations <- population_correlations[
+  order(-population_correlations$n_cells),
+]
+
+print(population_correlations, row.names = FALSE)
+
+write.csv(
+  population_correlations,
+  file.path(analysis_dir, "LSC_senescence_within_population_correlations.csv"),
+  row.names = FALSE
+)
+```
+
+# 6. Plot within-population correlations
+
+The plot uses a blue-to-red gradient:
+
+- Blue represents negative correlations.
+- Grey represents correlations near zero.
+- Red represents positive correlations.
+- Point size represents the number of cells.
+
+```{r within-correlation-plot, fig.width=10, fig.height=9}
+plot_corr <- population_correlations[
+  !is.na(population_correlations$spearman_rho),
+]
+
+if (nrow(plot_corr) > 0) {
+  p_within <- ggplot(
+    plot_corr,
+    aes(
+      x = reorder(population, spearman_rho),
+      y = spearman_rho,
+      size = n_cells,
+      colour = spearman_rho
+    )
+  ) +
+    geom_point(alpha = 0.9) +
+    geom_text(
+      aes(label = sprintf("%.3f", spearman_rho)),
+      colour = "black",
+      size = 3,
+      hjust = -0.5,
+      show.legend = FALSE
+    ) +
+    scale_colour_gradient2(
+      low = "#2878B5",
+      mid = "grey85",
+      high = "#D9534F",
+      midpoint = 0,
+      name = "Spearman rho"
+    ) +
+    scale_y_continuous(
+      limits = c(
+        min(0, min(plot_corr$spearman_rho)) - 0.05,
+        max(plot_corr$spearman_rho) + 0.15
+      )
+    ) +
+    coord_flip(clip = "off") +
+    geom_hline(
+      yintercept = 0,
+      linetype = "dashed",
+      colour = "grey40"
+    ) +
+    labs(
+      title = "Within-Population Association Between Signature Scores",
+      subtitle = paste(
+        "Values beside dots are Spearman correlations;",
+        "dot size represents cell count"
+      ),
+      x = "Annotated population",
+      y = "Spearman correlation",
+      size = "Number of cells"
+    ) +
+    theme_classic(base_size = 12) +
+    theme(
+      plot.title = element_text(face = "bold"),
+      legend.position = "right",
+      plot.margin = margin(5.5, 25, 5.5, 5.5)
+    )
+
+  print(p_within)
+
+  ggsave(
+    file.path(plot_dir, "LSC_senescence_within_population_correlations.png"),
+    p_within,
+    width = 10,
+    height = 9,
+    dpi = 300
+  )
+} else {
+  message("No populations met the minimum-size and score-variation requirements.")
+}
+```
+
+# 7. Interpretation checklist
+
+- A positive within-population Spearman rho means the two scores tend to increase together among cells carrying that annotation.
+- A negative rho means higher values of one score tend to accompany lower values of the other.
+- A rho near zero indicates little monotonic association. It does not prove that the programs are biologically unrelated.
+- A population can have high average scores for both programs even when its within-population correlation is near zero.
+- Do not compare p-values alone. Consider correlation strength, population sizes, donor/sample composition, and annotation uncertainty.
+- LSC-associated and senescence-associated scores are expression-program measurements. They do not independently prove functional stemness or cellular senescence.
+- Cells are nested within samples and donors. The 96,000-plus cells must not be treated as independent biological replicates.
+- Results are exploratory and should be interpreted alongside sample-level and donor-level analyses.

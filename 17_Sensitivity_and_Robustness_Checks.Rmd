@@ -1,0 +1,292 @@
+---
+title: "AML PDX: Sensitivity and Robustness Checks"
+author: "Sibgha Mubeen"
+---
+
+# Purpose
+
+checks whether the descriptive LSC–senescence association is sensitive to sample composition and extreme score values. It does not claim that these checks eliminate all confounding.
+
+# 1. Load inputs, prepare analysis table
+
+This chunk matches the per-cell scores to the metadata and prepares the common analysis table used in the sensitivity checks.
+
+```{r setup, message=FALSE, warning=FALSE}
+# defines the project paths and loads the packages used below.
+# Its output is the confirmed input/output locations for this analysis.
+project_dir <- path.expand("~/Documents/AML_scRNA")
+integrated_dir <- file.path(project_dir, "LSC_Senescence_Integrated_Results")
+results_dir <- file.path(integrated_dir, "results")
+plots_dir <- file.path(integrated_dir, "plots")
+dir.create(results_dir, recursive = TRUE, showWarnings = FALSE)
+dir.create(plots_dir, recursive = TRUE, showWarnings = FALSE)
+
+library(ggplot2)
+library(dplyr)
+library(tidyr)
+library(readr)
+library(stringr)
+
+scores_path <- file.path(project_dir, "biological_program_analysis", "primary_cell_signature_scores.csv")
+metadata_path <- file.path(project_dir, "PDX", "GSE185834_PDX_metadata.rds")
+if (!file.exists(scores_path)) stop("Could not find score input: ", scores_path)
+if (!file.exists(metadata_path)) stop("Could not find metadata input: ", metadata_path)
+
+scores_raw <- readr::read_csv(scores_path, show_col_types = FALSE)
+metadata_raw <- readRDS(metadata_path)
+
+# Standardize likely score-column names while preserving the source columns.
+if (!"cell_id" %in% names(scores_raw)) {
+  scores_raw$cell_id <- rownames(scores_raw)
+}
+if (is.null(scores_raw$cell_id) || all(is.na(scores_raw$cell_id))) {
+  stop("Score table must contain a cell_id column or cell IDs as row names.")
+}
+if (!"LSC_score" %in% names(scores_raw)) {
+  candidate <- intersect(c("score_126High", "mean_LSC_score", "LSC_signature_score"), names(scores_raw))
+  if (length(candidate)) scores_raw$LSC_score <- scores_raw[[candidate[1]]]
+}
+if (!"senescence_score" %in% names(scores_raw)) {
+  candidate <- intersect(c("mean_senescence_score", "score_senescence", "senescence_signature_score"), names(scores_raw))
+  if (length(candidate)) scores_raw$senescence_score <- scores_raw[[candidate[1]]]
+}
+if (!all(c("LSC_score", "senescence_score") %in% names(scores_raw))) {
+  stop("Could not identify LSC_score and senescence_score in primary_cell_signature_scores.csv. Found columns: ",
+       paste(names(scores_raw), collapse = ", "))
+}
+
+# Metadata row names in this project contain the cell identifiers.
+metadata <- as.data.frame(metadata_raw)
+metadata$cell_id <- rownames(metadata)
+if (is.null(metadata$cell_id) || anyNA(metadata$cell_id)) {
+  stop("Metadata row names could not be used as cell IDs.")
+}
+# Resolve sample and annotation columns from known metadata conventions.
+pick_column <- function(data, candidates, required = TRUE) {
+  found <- candidates[candidates %in% names(data)]
+  if (length(found)) return(found[1])
+  if (required) stop("Could not find any expected column: ", paste(candidates, collapse = ", "))
+  NA_character_
+}
+sample_col <- pick_column(metadata, c("sample_id", "orig.ident", "sample"))
+donor_col <- pick_column(metadata, c("donor", "RNA_DonorID", "DonorID"), required = FALSE)
+condition_col <- pick_column(metadata, c("condition", "RNA_Condition", "Condition"), required = FALSE)
+timepoint_col <- pick_column(metadata, c("timepoint", "RNA_Timepoint", "Timepoint"), required = FALSE)
+annotation_col <- pick_column(metadata, c("SingleR_NovershternHematopoieticData_labels",
+                                           "SingleRrefined_NovershternHematopoieticData_labels",
+                                           "SingleR_labels", "cell_type"), required = FALSE)
+
+meta <- tibble(
+  cell_id = as.character(metadata$cell_id),
+  sample_id = as.character(metadata[[sample_col]]),
+  donor = if (!is.na(donor_col)) as.character(metadata[[donor_col]]) else NA_character_,
+  condition = if (!is.na(condition_col)) as.character(metadata[[condition_col]]) else NA_character_,
+  timepoint = if (!is.na(timepoint_col)) as.character(metadata[[timepoint_col]]) else NA_character_,
+  cell_type = if (!is.na(annotation_col)) as.character(metadata[[annotation_col]]) else "Annotation unavailable"
+)
+# Make sample IDs consistent with score table IDs where a sample prefix is embedded in the cell ID.
+meta <- meta %>%
+  mutate(sample_id = if_else(is.na(sample_id) | sample_id == "",
+                             str_extract(cell_id, "^(M[0-9]+)"), sample_id))
+score_cols <- scores_raw %>%
+  transmute(cell_id = as.character(cell_id),
+            LSC_score = as.numeric(LSC_score),
+            senescence_score = as.numeric(senescence_score))
+analysis_cells <- score_cols %>%
+  inner_join(meta, by = "cell_id") %>%
+  filter(is.finite(LSC_score), is.finite(senescence_score))
+
+if (!nrow(analysis_cells)) {
+  stop("No matched cells after joining score and metadata cell IDs. Inspect cell_id formats before proceeding.")
+}
+cat("Matched cells:", nrow(analysis_cells), "\n")
+cat("Samples:", n_distinct(analysis_cells$sample_id), "\n")
+cat("Donors:", n_distinct(analysis_cells$donor, na.rm = TRUE), "\n")
+```
+
+
+# 2. Calculate full-data and sample-balanced correlations
+
+This chunk compares a cell-level Spearman correlation with a correlation across sample means. The sample-level correlation reduces the influence of samples containing more cells, although it still has only a small number of sample-level observations.
+
+```{r correlation-sensitivity}
+cell_test <- suppressWarnings(cor.test(
+  analysis_cells$LSC_score, analysis_cells$senescence_score,
+  method = "spearman", exact = FALSE
+))
+
+sample_means <- analysis_cells %>%
+  group_by(sample_id, donor, condition, timepoint) %>%
+  summarise(
+    mean_LSC_score = mean(LSC_score),
+    mean_senescence_score = mean(senescence_score),
+    n_cells = n(),
+    .groups = "drop"
+  )
+
+sample_test <- if (nrow(sample_means) >= 3 &&
+                   n_distinct(sample_means$mean_LSC_score) > 1 &&
+                   n_distinct(sample_means$mean_senescence_score) > 1) {
+  suppressWarnings(cor.test(sample_means$mean_LSC_score, sample_means$mean_senescence_score,
+                            method = "spearman", exact = FALSE))
+} else NULL
+
+correlation_sensitivity <- tibble(
+  analysis = c("All matched cells", "Sample means"),
+  n_observations = c(nrow(analysis_cells), nrow(sample_means)),
+  spearman_rho = c(unname(cell_test$estimate),
+                   if (!is.null(sample_test)) unname(sample_test$estimate) else NA_real_),
+  p_value = c(cell_test$p.value,
+              if (!is.null(sample_test)) sample_test$p.value else NA_real_)
+)
+
+write_csv(correlation_sensitivity, file.path(results_dir, "17_Correlation_Sensitivity.csv"))
+print(correlation_sensitivity)
+```
+
+# 3. Check sensitivity to score extremes
+
+This chunk repeats the cell-level correlation after excluding values outside the 1st–99th percentile range for either score. The trimmed analysis is a sensitivity check, not the primary result.
+
+```{r trimmed-correlation}
+lsc_bounds <- quantile(analysis_cells$LSC_score, c(0.01, 0.99), na.rm = TRUE)
+sen_bounds <- quantile(analysis_cells$senescence_score, c(0.01, 0.99), na.rm = TRUE)
+
+trimmed_cells <- analysis_cells %>%
+  filter(LSC_score >= lsc_bounds[1], LSC_score <= lsc_bounds[2],
+         senescence_score >= sen_bounds[1], senescence_score <= sen_bounds[2])
+
+trimmed_test <- if (nrow(trimmed_cells) >= 20 &&
+                    n_distinct(trimmed_cells$LSC_score) > 1 &&
+                    n_distinct(trimmed_cells$senescence_score) > 1) {
+  suppressWarnings(cor.test(trimmed_cells$LSC_score, trimmed_cells$senescence_score,
+                            method = "spearman", exact = FALSE))
+} else NULL
+
+trimmed_result <- tibble(
+  analysis = "Cells within 1st-99th percentile bounds for both scores",
+  n_observations = nrow(trimmed_cells),
+  spearman_rho = if (!is.null(trimmed_test)) unname(trimmed_test$estimate) else NA_real_,
+  p_value = if (!is.null(trimmed_test)) trimmed_test$p.value else NA_real_
+)
+write_csv(trimmed_result, file.path(results_dir, "17_Trimmed_Score_Correlation.csv"))
+print(trimmed_result)
+```
+
+# 4. Summarize results by donor
+
+This chunk calculates within-donor Spearman correlations. A donor-level correlation is only computed when there are enough cells and both scores vary within that donor.
+
+```{r donor-correlations}
+donor_correlations <- analysis_cells %>%
+  filter(!is.na(donor)) %>%
+  group_by(donor) %>%
+  group_modify(~{
+    dat <- .x
+    if (nrow(dat) < 20 ||
+        n_distinct(dat$LSC_score) < 2 ||
+        n_distinct(dat$senescence_score) < 2) {
+      return(tibble(n_cells = nrow(dat), spearman_rho = NA_real_, p_value = NA_real_))
+    }
+    ct <- suppressWarnings(cor.test(dat$LSC_score, dat$senescence_score,
+                                    method = "spearman", exact = FALSE))
+    tibble(n_cells = nrow(dat), spearman_rho = unname(ct$estimate), p_value = ct$p.value)
+  }) %>%
+  ungroup()
+
+write_csv(donor_correlations, file.path(results_dir, "17_Within_Donor_Spearman_Correlations.csv"))
+print(donor_correlations)
+```
+
+# 5. Cell-level versus sample-level association (figure)
+
+This chunk puts the pooled cell-level scatter next to the 16-sample-mean scatter so the contrast between the two is visible in one figure. The cell panel shows a random subset of 20,000 cells for readability; the correlation is computed on all cells.
+
+```{r cell-vs-sample-figure, fig.width=11, fig.height=5}
+set.seed(1)
+cell_panel_label <- sprintf("Cells (n = %s)\nSpearman rho = %.3f",
+                            format(nrow(analysis_cells), big.mark = ","),
+                            unname(cell_test$estimate))
+sample_panel_label <- sprintf("Sample means (n = %d)\nSpearman rho = %.3f, p = %.2f",
+                              nrow(sample_means),
+                              if (!is.null(sample_test)) unname(sample_test$estimate) else NA_real_,
+                              if (!is.null(sample_test)) sample_test$p.value else NA_real_)
+
+cell_points <- analysis_cells %>%
+  slice_sample(n = min(20000, nrow(analysis_cells))) %>%
+  transmute(x = LSC_score, y = senescence_score, panel = cell_panel_label,
+            donor = NA_character_, condition = NA_character_)
+sample_points <- sample_means %>%
+  transmute(x = mean_LSC_score, y = mean_senescence_score, panel = sample_panel_label,
+            donor = donor, condition = condition)
+panel_levels <- c(cell_panel_label, sample_panel_label)
+panel_data <- bind_rows(cell_points, sample_points) %>%
+  mutate(panel = factor(panel, levels = panel_levels))
+
+p_cell_vs_sample <- ggplot() +
+  geom_point(data = filter(panel_data, panel == panel_levels[1]),
+             aes(x, y), alpha = 0.08, size = 0.4, color = "grey30") +
+  geom_point(data = filter(panel_data, panel == panel_levels[2]),
+             aes(x, y, color = donor, shape = condition), size = 3.5) +
+  facet_wrap(~panel, scales = "free") +
+  labs(title = "LSC-like vs senescence-associated score: cells and samples",
+       x = "LSC-associated score (cell or sample mean)",
+       y = "Senescence-associated score (cell or sample mean)",
+       color = "Donor", shape = "Condition") +
+  theme_bw()
+
+ggsave(file.path(plots_dir, "17_Cell_vs_Sample_Level_Association.png"),
+       p_cell_vs_sample, width = 11, height = 5, dpi = 300)
+p_cell_vs_sample
+```
+
+# 6. Forest plot of correlation estimates
+
+This chunk collects the correlation from each sensitivity analysis (all cells, trimmed cells, each donor, sample means) into one plot. Intervals use a Fisher-z approximation for Spearman correlations. The cell-level intervals are narrow only because there are many cells; cells from the same sample are not independent replicates.
+
+```{r correlation-forest-plot, fig.width=8, fig.height=4.5}
+rho_with_ci <- function(x, y, label) {
+  r <- suppressWarnings(cor(x, y, method = "spearman"))
+  n <- length(x)
+  se <- sqrt((1 + r^2 / 2) / (n - 3))
+  tibble(analysis = label, n_observations = n, spearman_rho = r,
+         ci_low = tanh(atanh(r) - 1.96 * se),
+         ci_high = tanh(atanh(r) + 1.96 * se))
+}
+
+forest_data <- bind_rows(
+  rho_with_ci(analysis_cells$LSC_score, analysis_cells$senescence_score, "All cells"),
+  rho_with_ci(trimmed_cells$LSC_score, trimmed_cells$senescence_score,
+              "Cells, 1st-99th percentile"),
+  analysis_cells %>%
+    filter(!is.na(donor)) %>%
+    group_by(donor) %>%
+    group_modify(~rho_with_ci(.x$LSC_score, .x$senescence_score, paste("Donor", .y$donor))) %>%
+    ungroup() %>%
+    select(-donor),
+  rho_with_ci(sample_means$mean_LSC_score, sample_means$mean_senescence_score,
+              "Sample means")
+) %>%
+  mutate(analysis = factor(analysis, levels = rev(analysis)))
+
+write_csv(forest_data, file.path(results_dir, "17_Correlation_Forest_Data.csv"))
+
+p_forest <- ggplot(forest_data, aes(x = spearman_rho, y = analysis)) +
+  geom_vline(xintercept = 0, linetype = "dashed") +
+  geom_pointrange(aes(xmin = ci_low, xmax = ci_high)) +
+  geom_text(aes(label = paste0("n = ", format(n_observations, big.mark = ","))),
+            vjust = -1, size = 3) +
+  labs(title = "LSC-like vs senescence-associated score: Spearman rho",
+       subtitle = "Point = estimate; bar = approximate 95% interval",
+       caption = "Cell-level intervals do not account for nesting of cells in samples and donors.",
+       x = "Spearman rho", y = NULL) +
+  theme_bw()
+
+ggsave(file.path(plots_dir, "17_Correlation_Forest_Plot.png"),
+       p_forest, width = 8, height = 4.5, dpi = 300)
+p_forest
+```
+
+# 7. Interpretation
+
+If the direction of the association differs between cell-level, sample-level, trimmed, and donor-stratified analyses, report that sensitivity rather than selecting only the most favorable result. Cell-level p-values can be very small because of the large number of cells and should not be interpreted as donor-level evidence.

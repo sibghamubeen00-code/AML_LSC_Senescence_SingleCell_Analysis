@@ -1,0 +1,179 @@
+---
+title: "AML PDX: Diagnosis and Relapse-Stratified Analysis"
+author: "Sibgha Mubeen"
+---
+
+# Purpose
+
+describes score patterns separately at diagnosis and relapse. It avoids pooling these settings without checking whether the available donor/sample design supports the comparison.
+
+# 1. Load inputs, prepare analysis table
+
+This chunk loads the per-cell score table and metadata, matches cell identifiers, and confirms the number of cells and samples available.
+
+```{r setup, message=FALSE, warning=FALSE}
+# This chunk defines the project paths and loads the packages used below.
+# Its output is the confirmed input/output locations for this analysis.
+project_dir <- path.expand("~/Documents/AML_scRNA")
+integrated_dir <- file.path(project_dir, "LSC_Senescence_Integrated_Results")
+results_dir <- file.path(integrated_dir, "results")
+plots_dir <- file.path(integrated_dir, "plots")
+dir.create(results_dir, recursive = TRUE, showWarnings = FALSE)
+dir.create(plots_dir, recursive = TRUE, showWarnings = FALSE)
+
+required_packages <- c("ggplot2", "dplyr", "tidyr", "readr", "stringr")
+missing_packages <- required_packages[!vapply(required_packages, requireNamespace, logical(1), quietly = TRUE)]
+if (length(missing_packages)) {
+  stop("Install these packages before knitting: ", paste(missing_packages, collapse = ", "))
+}
+library(ggplot2)
+library(dplyr)
+library(tidyr)
+library(readr)
+library(stringr)
+
+scores_path <- file.path(project_dir, "biological_program_analysis", "primary_cell_signature_scores.csv")
+metadata_path <- file.path(project_dir, "PDX", "GSE185834_PDX_metadata.rds")
+if (!file.exists(scores_path)) stop("Could not find score input: ", scores_path)
+if (!file.exists(metadata_path)) stop("Could not find metadata input: ", metadata_path)
+
+scores_raw <- readr::read_csv(scores_path, show_col_types = FALSE)
+metadata_raw <- readRDS(metadata_path)
+
+# Standardize likely score-column names while preserving the source columns.
+if (!"cell_id" %in% names(scores_raw)) {
+  scores_raw$cell_id <- rownames(scores_raw)
+}
+if (is.null(scores_raw$cell_id) || all(is.na(scores_raw$cell_id))) {
+  stop("Score table must contain a cell_id column or cell IDs as row names.")
+}
+if (!"LSC_score" %in% names(scores_raw)) {
+  candidate <- intersect(c("score_126High", "mean_LSC_score", "LSC_signature_score"), names(scores_raw))
+  if (length(candidate)) scores_raw$LSC_score <- scores_raw[[candidate[1]]]
+}
+if (!"senescence_score" %in% names(scores_raw)) {
+  candidate <- intersect(c("mean_senescence_score", "score_senescence", "senescence_signature_score"), names(scores_raw))
+  if (length(candidate)) scores_raw$senescence_score <- scores_raw[[candidate[1]]]
+}
+if (!all(c("LSC_score", "senescence_score") %in% names(scores_raw))) {
+  stop("Could not identify LSC_score and senescence_score in primary_cell_signature_scores.csv. Found columns: ",
+       paste(names(scores_raw), collapse = ", "))
+}
+
+# Metadata row names in this project contain the cell identifiers.
+metadata <- as.data.frame(metadata_raw)
+metadata$cell_id <- rownames(metadata)
+if (is.null(metadata$cell_id) || anyNA(metadata$cell_id)) {
+  stop("Metadata row names could not be used as cell IDs.")
+}
+# Resolve sample and annotation columns from known metadata conventions.
+pick_column <- function(data, candidates, required = TRUE) {
+  found <- candidates[candidates %in% names(data)]
+  if (length(found)) return(found[1])
+  if (required) stop("Could not find any expected column: ", paste(candidates, collapse = ", "))
+  NA_character_
+}
+sample_col <- pick_column(metadata, c("sample_id", "orig.ident", "sample"))
+donor_col <- pick_column(metadata, c("donor", "RNA_DonorID", "DonorID"), required = FALSE)
+condition_col <- pick_column(metadata, c("condition", "RNA_Condition", "Condition"), required = FALSE)
+timepoint_col <- pick_column(metadata, c("timepoint", "RNA_Timepoint", "Timepoint"), required = FALSE)
+annotation_col <- pick_column(metadata, c("SingleR_NovershternHematopoieticData_labels",
+                                           "SingleRrefined_NovershternHematopoieticData_labels",
+                                           "SingleR_labels", "cell_type"), required = FALSE)
+
+meta <- tibble(
+  cell_id = as.character(metadata$cell_id),
+  sample_id = as.character(metadata[[sample_col]]),
+  donor = if (!is.na(donor_col)) as.character(metadata[[donor_col]]) else NA_character_,
+  condition = if (!is.na(condition_col)) as.character(metadata[[condition_col]]) else NA_character_,
+  timepoint = if (!is.na(timepoint_col)) as.character(metadata[[timepoint_col]]) else NA_character_,
+  cell_type = if (!is.na(annotation_col)) as.character(metadata[[annotation_col]]) else "Annotation unavailable"
+)
+# Make sample IDs consistent with score table IDs where a sample prefix is embedded in the cell ID.
+meta <- meta %>%
+  mutate(sample_id = if_else(is.na(sample_id) | sample_id == "",
+                             str_extract(cell_id, "^(M[0-9]+)"), sample_id))
+score_cols <- scores_raw %>%
+  transmute(cell_id = as.character(cell_id),
+            LSC_score = as.numeric(LSC_score),
+            senescence_score = as.numeric(senescence_score))
+analysis_cells <- score_cols %>%
+  inner_join(meta, by = "cell_id") %>%
+  filter(is.finite(LSC_score), is.finite(senescence_score))
+
+if (!nrow(analysis_cells)) {
+  stop("No matched cells after joining score and metadata cell IDs. Inspect cell_id formats before proceeding.")
+}
+cat("Matched cells:", nrow(analysis_cells), "\n")
+cat("Samples:", n_distinct(analysis_cells$sample_id), "\n")
+cat("Donors:", n_distinct(analysis_cells$donor, na.rm = TRUE), "\n")
+```
+
+
+# 2. Summarize scores by timepoint, donor, and condition
+
+This chunk reports sample-level means within each timepoint. The output makes it easier to see whether patterns are consistent across donors rather than driven by one large sample.
+
+```{r timepoint-sample-summary}
+timepoint_summary <- analysis_cells %>%
+  filter(!is.na(timepoint), !is.na(donor), !is.na(condition), !is.na(sample_id)) %>%
+  group_by(timepoint, donor, condition, sample_id) %>%
+  summarise(
+    n_cells = n(),
+    mean_LSC_score = mean(LSC_score),
+    mean_senescence_score = mean(senescence_score),
+    .groups = "drop"
+  ) %>%
+  arrange(timepoint, donor, condition, sample_id)
+
+write_csv(timepoint_summary, file.path(results_dir, "16_Timepoint_Donor_Sample_Summary.csv"))
+print(timepoint_summary, n = 50)
+```
+
+# 3. Summarize condition patterns by timepoint
+
+This chunk calculates condition-level summaries from sample means. These values are descriptive and are not a substitute for donor-level inference.
+
+```{r condition-summary}
+condition_summary <- timepoint_summary %>%
+  group_by(timepoint, condition) %>%
+  summarise(
+    n_samples = n(),
+    n_donors = n_distinct(donor),
+    mean_sample_LSC = mean(mean_LSC_score),
+    median_sample_LSC = median(mean_LSC_score),
+    mean_sample_senescence = mean(mean_senescence_score),
+    median_sample_senescence = median(mean_senescence_score),
+    .groups = "drop"
+  )
+
+write_csv(condition_summary, file.path(results_dir, "16_Timepoint_Condition_Summary.csv"))
+print(condition_summary)
+```
+
+# 4. Plot sample-level scores by timepoint
+
+This chunk saves two plots where each point represents a sample mean. This avoids visually presenting each cell as an independent experimental replicate.
+
+```{r timepoint-plots, fig.width=10, fig.height=6}
+p_lsc <- ggplot(timepoint_summary, aes(x = condition, y = mean_LSC_score, color = donor)) +
+  geom_point(size = 3, position = position_jitter(width = 0.08, height = 0, seed = 1)) +
+  facet_wrap(~timepoint, scales = "free_y") +
+  labs(title = "Sample-level LSC-like scores by timepoint", x = "Condition", y = "Mean LSC score") +
+  theme_bw()
+ggsave(file.path(plots_dir, "16_Sample_LSC_Scores_by_Timepoint.png"), p_lsc, width = 10, height = 6, dpi = 300)
+
+p_sen <- ggplot(timepoint_summary, aes(x = condition, y = mean_senescence_score, color = donor)) +
+  geom_point(size = 3, position = position_jitter(width = 0.08, height = 0, seed = 1)) +
+  facet_wrap(~timepoint, scales = "free_y") +
+  labs(title = "Sample-level senescence-associated scores by timepoint",
+       x = "Condition", y = "Mean senescence-associated score") +
+  theme_bw()
+ggsave(file.path(plots_dir, "16_Sample_Senescence_Scores_by_Timepoint.png"), p_sen, width = 10, height = 6, dpi = 300)
+p_lsc
+p_sen
+```
+
+# 5. Design limitation
+
+In this dataset, relapse samples come from PT03, while the other listed donor groups are at diagnosis. Therefore, diagnosis-versus-relapse differences are confounded with donor identity and should not be interpreted as a general relapse effect.

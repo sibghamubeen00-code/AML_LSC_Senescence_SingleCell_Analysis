@@ -1,0 +1,168 @@
+---
+title: "Validate Matched AML PDX Datasets"
+author: "Sibgha Mubeen"
+---
+
+# Purpose
+
+Validate the matched datasets created in Notebook 3. This notebook does not recreate data or filter cells.
+
+# 1. Setup
+
+```{r setup}
+project_dir <- path.expand("~/Documents/AML_scRNA")
+matched_dir <- file.path(project_dir, "matched_data")
+expected_samples <- c(
+  "M52", "M53", "M54", "M55",
+  "M60", "M61", "M62", "M63",
+  "M68", "M69", "M70", "M71",
+  "M76", "M77", "M78", "M79"
+)
+if (!dir.exists(matched_dir)) stop("Run Notebook 3 first; matched_data folder is missing.")
+```
+
+# 2. Validate each sample
+
+```{r validate}
+results <- lapply(expected_samples, function(s) {
+  path <- file.path(matched_dir, paste0(s, "_matched.rds"))
+
+  if (!file.exists(path)) {
+    return(data.frame(
+      sample_id = s, file_exists = FALSE, readable = FALSE,
+      genes = NA_integer_, matrix_cells = NA_integer_,
+      metadata_cells = NA_integer_, cell_order_match = FALSE,
+      duplicate_cells = NA_integer_, sample_label_match = FALSE,
+      passed = FALSE, read_error = "File missing",
+      stringsAsFactors = FALSE
+    ))
+  }
+
+  x <- tryCatch(
+    readRDS(path),
+    error = function(e) e
+  )
+
+  if (inherits(x, "error")) {
+    return(data.frame(
+      sample_id = s, file_exists = TRUE, readable = FALSE,
+      genes = NA_integer_, matrix_cells = NA_integer_,
+      metadata_cells = NA_integer_, cell_order_match = FALSE,
+      duplicate_cells = NA_integer_, sample_label_match = FALSE,
+      passed = FALSE,
+      read_error = conditionMessage(x),
+      stringsAsFactors = FALSE
+    ))
+  }
+
+  # Check the saved object's expected structure before accessing its contents.
+  required_items <- c("counts", "metadata", "features", "sample_id")
+  structure_ok <- is.list(x) && all(required_items %in% names(x)) &&
+    identical(as.character(x$sample_id), s) &&
+    !is.null(dim(x$counts)) && !is.null(x$metadata) && !is.null(x$features)
+
+  if (!structure_ok) {
+    return(data.frame(
+      sample_id = s, file_exists = TRUE, readable = TRUE,
+      genes = NA_integer_, matrix_cells = NA_integer_,
+      metadata_cells = NA_integer_, cell_order_match = FALSE,
+      duplicate_cells = NA_integer_, sample_label_match = FALSE,
+      passed = FALSE, read_error = "RDS structure or sample ID is invalid",
+      stringsAsFactors = FALSE
+    ))
+  }
+
+  counts <- x$counts
+  md <- as.data.frame(x$metadata)
+  cell_order_match <- identical(colnames(counts), rownames(md))
+  duplicate_cells <- sum(duplicated(colnames(counts))) +
+    sum(duplicated(rownames(md)))
+  sample_label_match <- "orig.ident" %in% names(md) &&
+    all(as.character(md$orig.ident) == s)
+
+  passed <- ncol(counts) == nrow(md) && cell_order_match &&
+    duplicate_cells == 0 && sample_label_match &&
+    nrow(counts) == nrow(x$features)
+
+  data.frame(
+    sample_id = s,
+    file_exists = TRUE,
+    readable = TRUE,
+    genes = nrow(counts),
+    matrix_cells = ncol(counts),
+    metadata_cells = nrow(md),
+    cell_order_match = cell_order_match,
+    duplicate_cells = duplicate_cells,
+    sample_label_match = sample_label_match,
+    passed = passed,
+    read_error = "",
+    stringsAsFactors = FALSE
+  )
+})
+
+validation <- do.call(rbind, results)
+print(validation, row.names = FALSE)
+write.csv(
+  validation,
+  file.path(project_dir, "Rmd4_matched_data_validation.csv"),
+  row.names = FALSE
+)
+```
+
+# 3. Cross-check against the metadata
+
+Every metadata cell of a sample should appear in that sample's matched file. This chunk compares the matched cell counts with the number of metadata cells per sample and adds the result to the validation table.
+
+```{r metadata-crosscheck}
+metadata_candidates <- c(
+  file.path(project_dir, "PDX", "GSE185834_PDX_metadata.rds"),
+  file.path(project_dir, "PDX", "GSE185834_PDX_metadata.rds.gz")
+)
+metadata_file <- metadata_candidates[file.exists(metadata_candidates)][1]
+
+if (is.na(metadata_file)) {
+  message("Metadata file not found; skipping the metadata cell-count cross-check.")
+} else {
+  if (grepl("\\.gz$", metadata_file, ignore.case = TRUE)) {
+    con <- gzfile(metadata_file, "rb")
+    metadata <- readRDS(con)
+    close(con)
+  } else {
+    metadata <- readRDS(metadata_file)
+  }
+  metadata <- as.data.frame(metadata)
+
+  metadata_counts <- table(as.character(metadata$orig.ident))
+  validation$metadata_cells_in_study <- as.integer(metadata_counts[validation$sample_id])
+  validation$all_metadata_cells_matched <-
+    !is.na(validation$matrix_cells) &
+    !is.na(validation$metadata_cells_in_study) &
+    validation$matrix_cells == validation$metadata_cells_in_study
+  validation$passed <- validation$passed & validation$all_metadata_cells_matched
+
+  print(validation[, c("sample_id", "matrix_cells", "metadata_cells_in_study",
+                       "all_metadata_cells_matched", "passed")], row.names = FALSE)
+
+  write.csv(
+    validation,
+    file.path(project_dir, "Rmd4_matched_data_validation.csv"),
+    row.names = FALSE
+  )
+}
+```
+
+# 4. Summary
+
+```{r summary}
+cat("Samples passing:", sum(validation$passed), "of", nrow(validation), "\n")
+cat("Total matched cells:", sum(validation$matrix_cells, na.rm = TRUE), "\n")
+
+if (!all(validation$passed)) {
+  failed <- validation$sample_id[!validation$passed]
+  warning("Validation failed for: ", paste(failed, collapse = ", "),
+          ". Re-run Notebook 3 for these samples and re-knit this notebook ",
+          "before downstream analysis.")
+} else {
+  cat("All matched datasets passed validation.\n")
+}
+```

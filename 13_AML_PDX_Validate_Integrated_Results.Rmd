@@ -1,0 +1,520 @@
+---
+title: "AML PDX: Validate Integrated LSC and Senescence Results"
+author: "Sibgha Mubeen"
+---
+
+# 1. Purpose
+
+checks whether the integrated LSC-associated and senescence-associated results are internally consistent. It validates cell matching, sample-level summaries, donor-level treated-minus-control differences, and the saved output files. but does not remove cells or change the original metadata and signature scores.
+
+```{r setup, message=FALSE, warning=FALSE}
+# Load the packages used for data handling and plotting.
+library(dplyr)
+library(tidyr)
+library(ggplot2)
+
+# Define project paths.
+project_dir <- path.expand("~/Documents/AML_scRNA")
+analysis_dir <- file.path(project_dir, "biological_program_analysis")
+plot_dir <- file.path(analysis_dir, "plots")
+
+# Define the integrated-results output folder.
+output_dir <- file.path(project_dir, "LSC_Senescence_Integrated_Results")
+integrated_plot_dir <- file.path(output_dir, "plots")
+
+dir.create(output_dir, recursive = TRUE, showWarnings = FALSE)
+dir.create(integrated_plot_dir, recursive = TRUE, showWarnings = FALSE)
+
+# Define input files.
+metadata_file <- file.path(
+  project_dir, "PDX", "GSE185834_PDX_metadata.rds"
+)
+
+scores_file <- file.path(
+  analysis_dir, "primary_cell_signature_scores.csv"
+)
+
+# Check that the required input files exist.
+stopifnot(file.exists(metadata_file))
+stopifnot(file.exists(scores_file))
+
+cat("Project directory:", project_dir, "\n")
+cat("Analysis directory:", analysis_dir, "\n")
+cat("Integrated-results directory:", output_dir, "\n")
+```
+
+# 2. Load and inspect the input data
+
+This section loads the existing metadata and signature scores. It checks that the required columns are present before proceeding.
+
+```{r load-data, message=FALSE, warning=FALSE}
+metadata <- readRDS(metadata_file)
+scores <- read.csv(
+  scores_file,
+  stringsAsFactors = FALSE,
+  check.names = FALSE
+)
+
+required_metadata <- c(
+  "orig.ident",
+  "RNA_DonorID",
+  "RNA_Condition",
+  "RNA_Timepoint"
+)
+
+required_scores <- c(
+  "cell_id",
+  "sample_id",
+  "donor",
+  "condition",
+  "timepoint",
+  "LSC_score",
+  "senescence_score"
+)
+
+missing_metadata <- setdiff(required_metadata, colnames(metadata))
+missing_scores <- setdiff(required_scores, colnames(scores))
+
+if (length(missing_metadata) > 0) {
+  stop(
+    "Missing metadata columns: ",
+    paste(missing_metadata, collapse = ", ")
+  )
+}
+
+if (length(missing_scores) > 0) {
+  stop(
+    "Missing score columns: ",
+    paste(missing_scores, collapse = ", ")
+  )
+}
+
+# Use metadata row names as cell IDs.
+metadata$cell_id <- rownames(metadata)
+
+# Convert identifiers to character for reliable matching.
+metadata$cell_id <- as.character(metadata$cell_id)
+scores$cell_id <- as.character(scores$cell_id)
+
+# Check numeric score columns.
+scores$LSC_score <- as.numeric(scores$LSC_score)
+scores$senescence_score <- as.numeric(scores$senescence_score)
+
+cat("Metadata rows:", nrow(metadata), "\n")
+cat("Score rows:", nrow(scores), "\n")
+cat("Unique metadata cell IDs:", length(unique(metadata$cell_id)), "\n")
+cat("Unique score cell IDs:", length(unique(scores$cell_id)), "\n")
+```
+
+# 3. Validate cell identifiers and signature scores
+
+This section checks for duplicated cell identifiers, missing values, non-finite scores, and cells that cannot be matched between the two input files. These checks help identify data-alignment problems before interpreting the results.
+
+```{r validate-cells}
+cell_validation <- data.frame(
+  check = c(
+    "Metadata cell IDs duplicated",
+    "Score cell IDs duplicated",
+    "Score cell IDs absent from metadata",
+    "Metadata cell IDs without scores",
+    "Missing LSC scores",
+    "Missing senescence scores",
+    "Non-finite LSC scores",
+    "Non-finite senescence scores"
+  ),
+  count = c(
+    sum(duplicated(metadata$cell_id)),
+    sum(duplicated(scores$cell_id)),
+    sum(!scores$cell_id %in% metadata$cell_id),
+    sum(!metadata$cell_id %in% scores$cell_id),
+    sum(is.na(scores$LSC_score)),
+    sum(is.na(scores$senescence_score)),
+    sum(!is.finite(scores$LSC_score)),
+    sum(!is.finite(scores$senescence_score))
+  )
+)
+
+print(cell_validation)
+
+write.csv(
+  cell_validation,
+  file.path(output_dir, "Cell_Identifier_and_Score_Validation.csv"),
+  row.names = FALSE
+)
+
+# Stop if identifiers are duplicated, because matching would be ambiguous.
+if (anyDuplicated(metadata$cell_id)) {
+  stop("Metadata contains duplicated cell IDs. Resolve them before continuing.")
+}
+
+if (anyDuplicated(scores$cell_id)) {
+  stop("The score file contains duplicated cell IDs. Resolve them before continuing.")
+}
+
+# Match the two datasets using cell IDs.
+matched_data <- inner_join(
+  scores,
+  metadata %>%
+    select(
+      cell_id,
+      metadata_sample = orig.ident,
+      metadata_donor = RNA_DonorID,
+      metadata_condition = RNA_Condition,
+      metadata_timepoint = RNA_Timepoint
+    ),
+  by = "cell_id"
+)
+
+```
+
+# 4. Validate sample and donor annotations
+
+This section compares the sample, donor, condition, and timepoint recorded in the score file with the corresponding metadata fields. Any disagreement should be investigated before interpreting donor-level results.
+
+```{r validate-annotations}
+annotation_validation <- bind_rows(
+  data.frame(
+    check = "Sample annotation mismatch",
+    mismatch_count = sum(
+      matched_data$sample_id != matched_data$metadata_sample,
+      na.rm = TRUE
+    )
+  ),
+  data.frame(
+    check = "Donor annotation mismatch",
+    mismatch_count = sum(
+      matched_data$donor != matched_data$metadata_donor,
+      na.rm = TRUE
+    )
+  ),
+  data.frame(
+    check = "Condition annotation mismatch",
+    mismatch_count = sum(
+      matched_data$condition != matched_data$metadata_condition,
+      na.rm = TRUE
+    )
+  ),
+  data.frame(
+    check = "Timepoint annotation mismatch",
+    mismatch_count = sum(
+      matched_data$timepoint != matched_data$metadata_timepoint,
+      na.rm = TRUE
+    )
+  )
+)
+
+print(annotation_validation)
+
+write.csv(
+  annotation_validation,
+  file.path(output_dir, "Sample_Donor_Annotation_Validation.csv"),
+  row.names = FALSE
+)
+
+# Create an explicit list of cells with any annotation disagreement.
+annotation_mismatches <- matched_data %>%
+  filter(
+    sample_id != metadata_sample |
+      donor != metadata_donor |
+      condition != metadata_condition |
+      timepoint != metadata_timepoint
+  )
+
+write.csv(
+  annotation_mismatches,
+  file.path(output_dir, "Annotation_Mismatch_Details.csv"),
+  row.names = FALSE
+)
+
+cat("Cells with at least one annotation mismatch:",
+    nrow(annotation_mismatches), "\n")
+```
+
+# 5. Recalculate sample-level signature summaries
+
+This section recalculates the mean and median scores for each sample. It provides an independent check of the sample-level summaries used in the integrated results and records the number of cells contributing to each estimate.
+
+```{r sample-summary}
+sample_summary <- matched_data %>%
+  group_by(
+    sample_id,
+    donor,
+    condition,
+    timepoint
+  ) %>%
+  summarise(
+    n_cells = n(),
+    mean_LSC_score = mean(LSC_score, na.rm = TRUE),
+    median_LSC_score = median(LSC_score, na.rm = TRUE),
+    mean_senescence_score = mean(senescence_score, na.rm = TRUE),
+    median_senescence_score = median(senescence_score, na.rm = TRUE),
+    .groups = "drop"
+  ) %>%
+  arrange(donor, timepoint, condition, sample_id)
+
+print(sample_summary)
+
+write.csv(
+  sample_summary,
+  file.path(output_dir, "Validated_Sample_Level_Score_Summary.csv"),
+  row.names = FALSE
+)
+
+# Summarise how many samples are represented in each donor-condition group.
+sample_design_summary <- sample_summary %>%
+  count(donor, timepoint, condition, name = "n_samples") %>%
+  arrange(donor, timepoint, condition)
+
+print(sample_design_summary)
+
+write.csv(
+  sample_design_summary,
+  file.path(output_dir, "Validated_Sample_Design_Summary.csv"),
+  row.names = FALSE
+)
+```
+
+# 6. Calculate treated-minus-control differences by donor
+
+This section calculates the difference between the average sample-level score in treated and control samples for each donor and timepoint. Positive values mean the treated-group average is higher; negative values mean it is lower.
+
+These are descriptive comparisons, not estimates of a causal treatment effect. A donor is the biological unit, and the small number of donors limits generalisation.
+
+```{r donor-differences}
+donor_condition_means <- sample_summary %>%
+  group_by(donor, timepoint, condition) %>%
+  summarise(
+    n_samples = n(),
+    mean_LSC_score = mean(mean_LSC_score, na.rm = TRUE),
+    mean_senescence_score = mean(mean_senescence_score, na.rm = TRUE),
+    .groups = "drop"
+  )
+
+donor_differences <- donor_condition_means %>%
+  select(
+    donor, timepoint, condition,
+    mean_LSC_score, mean_senescence_score
+  ) %>%
+  pivot_wider(
+    names_from = condition,
+    values_from = c(mean_LSC_score, mean_senescence_score),
+    names_sep = "_"
+  )
+
+# Confirm that the expected condition columns are available.
+required_difference_columns <- c(
+  "mean_LSC_score_Control",
+  "mean_LSC_score_Treated",
+  "mean_senescence_score_Control",
+  "mean_senescence_score_Treated"
+)
+
+missing_difference_columns <- setdiff(
+  required_difference_columns,
+  colnames(donor_differences)
+)
+
+if (length(missing_difference_columns) > 0) {
+  stop(
+    "Cannot calculate treated-minus-control differences. Missing columns: ",
+    paste(missing_difference_columns, collapse = ", ")
+  )
+}
+
+donor_differences <- donor_differences %>%
+  mutate(
+    treated_minus_control_LSC =
+      mean_LSC_score_Treated - mean_LSC_score_Control,
+    treated_minus_control_senescence =
+      mean_senescence_score_Treated - mean_senescence_score_Control
+  ) %>%
+  arrange(donor, timepoint)
+
+print(donor_differences)
+
+write.csv(
+  donor_differences,
+  file.path(output_dir, "Treated_Minus_Control_Score_Differences_by_Donor.csv"),
+  row.names = FALSE
+)
+```
+
+# 7. Plot treated-minus-control score differences
+
+This plot displays the direction and magnitude of the sample-averaged score differences for each donor. Values above zero indicate higher mean scores in treated samples, while values below zero indicate lower mean scores.
+
+```{r donor-difference-plot, message=FALSE, warning=FALSE}
+difference_long <- donor_differences %>%
+  select(
+    donor,
+    timepoint,
+    treated_minus_control_LSC,
+    treated_minus_control_senescence
+  ) %>%
+  pivot_longer(
+    cols = c(
+      treated_minus_control_LSC,
+      treated_minus_control_senescence
+    ),
+    names_to = "score_type",
+    values_to = "difference"
+  ) %>%
+  mutate(
+    score_type = recode(
+      score_type,
+      treated_minus_control_LSC = "LSC-associated score",
+      treated_minus_control_senescence = "Senescence-associated score"
+    ),
+    difference_label = ifelse(
+      is.na(difference),
+      "NA",
+      sprintf("%.3f", difference)
+    )
+  )
+
+p_donor_differences <- ggplot(
+  difference_long,
+  aes(x = donor, y = difference, shape = timepoint)
+) +
+  geom_hline(yintercept = 0, linetype = "dashed", linewidth = 0.5) +
+  geom_point(size = 3, na.rm = TRUE) +
+  geom_text(
+    aes(label = difference_label),
+    vjust = -0.8,
+    size = 3,
+    na.rm = TRUE,
+    show.legend = FALSE
+  ) +
+  facet_wrap(~ score_type, scales = "free_y") +
+  labs(
+    title = "Treated-minus-Control Signature Score Differences by Donor",
+    subtitle = "Positive values indicate higher average scores in treated samples",
+    x = "Donor",
+    y = "Treated minus control mean score",
+    shape = "Timepoint"
+  ) +
+  theme_classic(base_size = 11) +
+  theme(
+    plot.title = element_text(face = "bold"),
+    legend.position = "bottom"
+  )
+
+print(p_donor_differences)
+
+ggsave(
+  filename = file.path(
+    integrated_plot_dir,
+    "Treated_Minus_Control_Score_Differences_by_Donor.png"
+  ),
+  plot = p_donor_differences,
+  width = 10,
+  height = 6,
+  dpi = 300
+)
+```
+
+# 8. Validate the integrated results
+
+This section brings the key checks together. It records whether the cell identifiers and biological annotations agree, whether all four expected donors are present, and whether the expected sample-level comparisons can be calculated.
+
+```{r integrated-validation}
+expected_donors <- c("PT01", "PT03", "PT15", "PT16")
+expected_samples <- c("M52", "M53", "M54", "M55", "M60", "M61", "M62", "M63",
+                      "M68", "M69", "M70", "M71", "M76", "M77", "M78", "M79")
+missing_samples <- setdiff(expected_samples, unique(as.character(matched_data$sample_id)))
+
+observed_donors <- sort(unique(as.character(matched_data$donor)))
+missing_donors <- setdiff(expected_donors, observed_donors)
+
+integrated_validation <- data.frame(
+  check = c(
+    "Metadata cell IDs are unique",
+    "Score cell IDs are unique",
+    "All score cells matched metadata",
+    "No sample annotation mismatches",
+    "No donor annotation mismatches",
+    "No condition annotation mismatches",
+    "No timepoint annotation mismatches",
+    "All four expected donors represented",
+    "All 16 expected samples represented"
+  ),
+  passed = c(
+    !anyDuplicated(metadata$cell_id),
+    !anyDuplicated(scores$cell_id),
+    all(scores$cell_id %in% metadata$cell_id),
+    sum(matched_data$sample_id != matched_data$metadata_sample,
+        na.rm = TRUE) == 0,
+    sum(matched_data$donor != matched_data$metadata_donor,
+        na.rm = TRUE) == 0,
+    sum(matched_data$condition != matched_data$metadata_condition,
+        na.rm = TRUE) == 0,
+    sum(matched_data$timepoint != matched_data$metadata_timepoint,
+        na.rm = TRUE) == 0,
+    length(missing_donors) == 0,
+    length(missing_samples) == 0
+  ),
+  stringsAsFactors = FALSE
+)
+
+print(integrated_validation)
+
+write.csv(
+  integrated_validation,
+  file.path(output_dir, "Integrated_Results_Validation_Report.csv"),
+  row.names = FALSE
+)
+
+if (length(missing_samples) > 0) {
+  cat("Expected samples not found:", paste(missing_samples, collapse = ", "), "\n")
+}
+
+if (length(missing_donors) > 0) {
+  cat("Expected donors not found:",
+      paste(missing_donors, collapse = ", "), "\n")
+}
+
+if (all(integrated_validation$passed)) {
+  cat("All integrated validation checks passed.\n")
+} else {
+  cat("Some validation checks failed. Review the validation CSV files before interpreting results.\n")
+}
+```
+
+# 9. Save an output inventory
+
+This section lists the files generated by this notebook so you can verify that the validation tables and plot were saved in the intended folder.
+
+```{r output-inventory}
+output_files <- list.files(
+  output_dir,
+  recursive = TRUE,
+  full.names = TRUE
+)
+
+output_inventory <- data.frame(
+  file = output_files,
+  file_name = basename(output_files),
+  file_size_bytes = ifelse(
+    file.exists(output_files),
+    file.info(output_files)$size,
+    NA_real_
+  ),
+  stringsAsFactors = FALSE
+)
+
+print(output_inventory)
+
+write.csv(
+  output_inventory,
+  file.path(output_dir, "Notebook_13_Output_Inventory.csv"),
+  row.names = FALSE
+)
+```
+
+# 10. Interpretation and limitations
+
+it checks data alignment and summarises differences in the two expression-based signature scores. The LSC-associated score is a proxy for a gene-expression program, not proof that a cell is a functional leukemia stem cell. Similarly, the senescence-associated score does not independently establish that a cell is senescent.
+
+The treated-minus-control differences describe the samples included in this dataset. They should not be interpreted as causal treatment effects. Cell-level observations are nested within samples and donors, and the dataset contains only four donors.
+
+

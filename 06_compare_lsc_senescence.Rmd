@@ -1,0 +1,193 @@
+---
+title: "AML PDX LSC-like and Senescence Comparison"
+author: "Sibgha Mubeen"
+---
+
+# Purpose
+
+Evaluate whether cells with higher LSC-like signature scores also tend to have higher senescence-associated scores. The main analysis is a per-cell scatter plot and Spearman association; sample-level summaries are supplementary. There are four donors, so cell-level p-values are descriptive and must not be treated as independent-replicate evidence.
+
+# 1. Load Notebook 5 outputs
+
+```{r setup, message=FALSE, warning=FALSE}
+
+library(ggplot2)
+library(dplyr)
+
+project_dir <- path.expand("~/Documents/AML_scRNA")
+results_dir <- file.path(project_dir, "biological_program_analysis")
+plot_dir <- file.path(results_dir, "plots")
+dir.create(plot_dir, recursive = TRUE, showWarnings = FALSE)
+
+scores_file <- file.path(results_dir, "primary_cell_signature_scores.csv")
+cor_file <- file.path(results_dir, "sample_level_signature_correlations.csv")
+
+if (!file.exists(scores_file) || !file.exists(cor_file)) {
+  stop("Run 05_score_lsc_senescence.Rmd first.")
+}
+
+scores <- read.csv(scores_file, stringsAsFactors = FALSE)
+sample_correlations <- read.csv(cor_file, stringsAsFactors = FALSE)
+
+required_cols <- c("cell_id", "sample_id", "donor", "condition", "timepoint", "LSC_score", "senescence_score")
+missing_cols <- setdiff(required_cols, names(scores))
+if (length(missing_cols)) {
+  stop("Missing columns in score file: ", paste(missing_cols, collapse = ", "))
+}
+
+scores <- scores %>%
+  mutate(
+    LSC_score = as.numeric(LSC_score),
+    senescence_score = as.numeric(senescence_score)
+  )
+
+analysis_scores <- scores %>%
+  filter(is.finite(LSC_score), is.finite(senescence_score))
+
+cat("Scored cells:", nrow(scores), "\n")
+cat("Cells used:", nrow(analysis_scores), "\n")
+cat("Donors:", n_distinct(analysis_scores$donor), "\n")
+```
+
+# 2. Main figure: per-cell association
+
+```{r cell-scatter, fig.width=10, fig.height=7}
+p_cell <- ggplot(analysis_scores, aes(x = LSC_score, y = senescence_score, color = condition)) +
+  geom_point(alpha = 0.18, size = 0.45) +
+  geom_smooth(aes(group = condition), method = "lm", formula = y ~ x, se = TRUE) +
+  facet_wrap(~ donor) +
+  labs(
+    title = "LSC-like and senescence-associated scores per AML cell",
+    subtitle = "Each point is one cell; lines show descriptive linear trends",
+    x = "LSC-like signature score",
+    y = "Senescence-associated signature score",
+    color = "Condition"
+  ) +
+  theme_bw(base_size = 12)
+
+print(p_cell)
+
+ggsave(
+  file.path(plot_dir, "LSC_vs_senescence_cell_scatter.png"),
+  p_cell,
+  width = 10,
+  height = 7,
+  dpi = 300
+)
+```
+
+# 3. Spearman correlations
+
+```{r correlations}
+cor_one <- function(d) {
+  d <- d[is.finite(d$LSC_score) & is.finite(d$senescence_score), ]
+  if (nrow(d) < 3 || length(unique(d$LSC_score)) < 2 || length(unique(d$senescence_score)) < 2) {
+    return(data.frame(cells = nrow(d), rho = NA_real_, p_value = NA_real_))
+  }
+  z <- suppressWarnings(cor.test(d$LSC_score, d$senescence_score, method = "spearman", exact = FALSE))
+  data.frame(cells = nrow(d), rho = unname(z$estimate), p_value = z$p.value)
+}
+
+overall_correlation <- cor_one(analysis_scores)
+overall_correlation$analysis <- "All cells (descriptive; cells are not independent replicates)"
+
+donor_correlations <- analysis_scores %>%
+  group_by(donor) %>%
+  group_modify(~ cor_one(.x)) %>%
+  ungroup()
+
+print(overall_correlation)
+print(donor_correlations)
+
+write.csv(overall_correlation, file.path(results_dir, "overall_cell_spearman_correlation.csv"), row.names = FALSE)
+write.csv(donor_correlations, file.path(results_dir, "donor_cell_spearman_correlations.csv"), row.names = FALSE)
+```
+
+# 4. Sample-level means and association
+
+```{r sample-level, fig.width=10, fig.height=7}
+sample_means <- analysis_scores %>%
+  group_by(sample_id, donor, condition, timepoint) %>%
+  summarise(
+    cells = n(),
+    LSC_score = mean(LSC_score),
+    senescence_score = mean(senescence_score),
+    .groups = "drop"
+  )
+
+sample_test <- suppressWarnings(
+  cor.test(sample_means$LSC_score, sample_means$senescence_score, method = "spearman", exact = FALSE)
+)
+
+sample_correlation_results <- data.frame(
+  samples = nrow(sample_means),
+  spearman_rho = unname(sample_test$estimate),
+  p_value = sample_test$p.value
+)
+
+print(sample_correlation_results)
+
+write.csv(sample_means, file.path(results_dir, "sample_mean_signature_scores.csv"), row.names = FALSE)
+write.csv(sample_correlation_results, file.path(results_dir, "sample_mean_spearman_correlation.csv"), row.names = FALSE)
+
+p_sample <- ggplot(sample_means, aes(x = LSC_score, y = senescence_score, color = condition, label = sample_id)) +
+  geom_point(size = 3) +
+  geom_text(nudge_y = 0.002, size = 3, show.legend = FALSE) +
+  facet_wrap(~ donor) +
+  labs(
+    title = "Sample-level relationship between signature scores",
+    subtitle = "Each point is a sample mean; samples from a donor are related",
+    x = "Mean LSC-like score",
+    y = "Mean senescence-associated score",
+    color = "Condition"
+  ) +
+  theme_bw(base_size = 12)
+
+print(p_sample)
+
+ggsave(
+  file.path(plot_dir, "LSC_vs_senescence_sample_means.png"),
+  p_sample,
+  width = 10,
+  height = 7,
+  dpi = 300
+)
+```
+
+# 5. Preserve sample-level descriptive plots
+
+Each point is one sample. Samples are not joined by lines because neighbouring samples on the axis are not an ordered series.
+
+```{r sample-plots, fig.width=10, fig.height=6}
+p_lsc <- ggplot(sample_means, aes(x = sample_id, y = LSC_score, color = condition)) +
+  geom_point(size = 3) +
+  facet_wrap(~ donor, scales = "free_x") +
+  theme_bw() +
+  theme(axis.text.x = element_text(angle = 45, hjust = 1)) +
+  labs(
+    title = "LSC-like signature by sample",
+    x = "Sample",
+    y = "Mean LSC-like score"
+  )
+
+p_sen <- ggplot(sample_means, aes(x = sample_id, y = senescence_score, color = condition)) +
+  geom_point(size = 3) +
+  facet_wrap(~ donor, scales = "free_x") +
+  theme_bw() +
+  theme(axis.text.x = element_text(angle = 45, hjust = 1)) +
+  labs(
+    title = "Senescence signature by sample",
+    x = "Sample",
+    y = "Mean senescence score"
+  )
+
+print(p_lsc)
+print(p_sen)
+
+ggsave(file.path(plot_dir, "LSC_score_by_sample.png"), p_lsc, width = 10, height = 6, dpi = 300)
+ggsave(file.path(plot_dir, "senescence_score_by_sample.png"), p_sen, width = 10, height = 6, dpi = 300)
+```
+
+# 6. Interpretation
+
+A positive Spearman rho indicates that higher LSC-like scores tend to accompany higher senescence-associated scores. A negative rho indicates an inverse monotonic association; a value near zero indicates little monotonic association. Compare donor-specific directions and the sample-mean pattern. Cell-level p-values are descriptive because cells within donors are not independent biological replicates. With four donors, avoid strong population-level claims or causal conclusions.
