@@ -1,0 +1,9 @@
+"output","path","exists"
+"validation_report","/Users/sibghamubeen/Documents/AML_scRNA/LSC_Senescence_Integrated_Results/Integrated_Results_Validation_Report.csv",TRUE
+"sample_validation","/Users/sibghamubeen/Documents/AML_scRNA/LSC_Senescence_Integrated_Results/Sample_Donor_Annotation_Validation.csv",TRUE
+"sample_scores","/Users/sibghamubeen/Documents/AML_scRNA/LSC_Senescence_Integrated_Results/Validated_Sample_Level_Score_Summary.csv",TRUE
+"donor_differences","/Users/sibghamubeen/Documents/AML_scRNA/LSC_Senescence_Integrated_Results/results/15_Donor_Timepoint_Treated_Minus_Control_Differences.csv",TRUE
+"donor_effects","/Users/sibghamubeen/Documents/AML_scRNA/LSC_Senescence_Integrated_Results/results/15_Donor_Aware_Treatment_Effect_Summary.csv",TRUE
+"sensitivity","/Users/sibghamubeen/Documents/AML_scRNA/LSC_Senescence_Integrated_Results/results/17_Correlation_Sensitivity.csv",TRUE
+"trimmed_sensitivity","/Users/sibghamubeen/Documents/AML_scRNA/LSC_Senescence_Integrated_Results/results/17_Trimmed_Score_Correlation.csv",TRUE
+"delta_relationship_plot","/Users/sibghamubeen/Documents/AML_scRNA/LSC_Senescence_Integrated_Results/plots/15_Delta_LSC_vs_Senescence.png",TRUE

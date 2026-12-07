@@ -1,0 +1,12 @@
+"metric","value"
+"Total cells analysed",96631
+"Number of samples",16
+"Number of donors",4
+"Number of broad annotated populations (excluding unannotated cells)",13
+"Cells without a SingleR annotation",31
+"Sample-level Spearman correlation",-0.0147058823529412
+"Sample-level correlation p-value",0.956891924031642
+"Samples with calculable within-sample correlations",16
+"Median within-sample Spearman correlation",0.17746796644949
+"Number of Control samples",8
+"Number of Treated samples",8

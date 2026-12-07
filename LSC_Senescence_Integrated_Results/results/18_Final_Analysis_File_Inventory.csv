@@ -1,0 +1,9 @@
+file,exists
+Integrated_Results_Validation_Report.csv,TRUE
+Sample_Donor_Annotation_Validation.csv,TRUE
+Validated_Sample_Level_Score_Summary.csv,TRUE
+15_Donor_Timepoint_Treated_Minus_Control_Differences.csv,TRUE
+15_Donor_Aware_Treatment_Effect_Summary.csv,TRUE
+16_Timepoint_Condition_Summary.csv,TRUE
+17_Correlation_Sensitivity.csv,TRUE
+17_Trimmed_Score_Correlation.csv,TRUE

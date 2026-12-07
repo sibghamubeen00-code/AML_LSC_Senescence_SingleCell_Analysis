@@ -1,0 +1,17 @@
+"orig.ident","RNA_DonorID","RNA_Condition","RNA_Timepoint","n_cells"
+"M76","PT01","Treated","Diagnosis",3841
+"M77","PT01","Treated","Diagnosis",5259
+"M78","PT01","Control","Diagnosis",8550
+"M79","PT01","Control","Diagnosis",9708
+"M60","PT03","Treated","Relapse",5399
+"M61","PT03","Treated","Relapse",5761
+"M62","PT03","Control","Relapse",1774
+"M63","PT03","Control","Relapse",7549
+"M68","PT15","Control","Diagnosis",5541
+"M69","PT15","Control","Diagnosis",6134
+"M70","PT15","Treated","Diagnosis",1939
+"M71","PT15","Treated","Diagnosis",2014
+"M52","PT16","Control","Diagnosis",9846
+"M53","PT16","Control","Diagnosis",10804
+"M54","PT16","Treated","Diagnosis",5986
+"M55","PT16","Treated","Diagnosis",6526

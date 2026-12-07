@@ -1,0 +1,14 @@
+"cell_population","n_cells","spearman_rho"
+"Granulocytes",86,0.445510552662972
+"Monocytes",3719,0.391702116858902
+"GMPs",834,0.344599191505319
+"CMPs",18883,0.315402353890229
+"MEPs",23209,0.22910578535688
+"HSCs",33326,0.219095396934665
+"Erythroid cells",4313,0.204994716682245
+"Dendritic cells",11859,0.200573202587433
+"Eosinophils",197,0.145411337593183
+"B cells",148,0.133150956736767
+"Basophils",12,NA
+"Megakaryocytes",7,NA
+"NK cells",7,NA

@@ -1,0 +1,9 @@
+"donor","timepoint","condition","n_samples"
+"PT01","Diagnosis","Control",2
+"PT01","Diagnosis","Treated",2
+"PT03","Relapse","Control",2
+"PT03","Relapse","Treated",2
+"PT15","Diagnosis","Control",2
+"PT15","Diagnosis","Treated",2
+"PT16","Diagnosis","Control",2
+"PT16","Diagnosis","Treated",2

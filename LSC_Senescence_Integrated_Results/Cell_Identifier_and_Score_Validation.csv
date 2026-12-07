@@ -1,0 +1,9 @@
+"check","count"
+"Metadata cell IDs duplicated",0
+"Score cell IDs duplicated",0
+"Score cell IDs absent from metadata",0
+"Metadata cell IDs without scores",0
+"Missing LSC scores",0
+"Missing senescence scores",0
+"Non-finite LSC scores",0
+"Non-finite senescence scores",0

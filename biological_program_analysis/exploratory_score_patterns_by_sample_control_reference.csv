@@ -1,0 +1,129 @@
+"sample_id","score_pattern","n_cells","n_cells_total","percent_within_sample","donor","condition","timepoint","sample_label"
+"M52","Both high",580,9846,5.89071704245379,"PT16","Control","Diagnosis","M52
+Control"
+"M52","Senescence high only",795,9846,8.07434491163924,"PT16","Control","Diagnosis","M52
+Control"
+"M52","Neither high",5924,9846,60.1665651025797,"PT16","Control","Diagnosis","M52
+Control"
+"M52","LSC high only",2547,9846,25.8683729433272,"PT16","Control","Diagnosis","M52
+Control"
+"M53","LSC high only",2527,10804,23.3894853757867,"PT16","Control","Diagnosis","M53
+Control"
+"M53","Both high",426,10804,3.94298407997038,"PT16","Control","Diagnosis","M53
+Control"
+"M53","Senescence high only",766,10804,7.08996667900777,"PT16","Control","Diagnosis","M53
+Control"
+"M53","Neither high",7085,10804,65.5775638652351,"PT16","Control","Diagnosis","M53
+Control"
+"M54","Neither high",1941,5986,32.4256598730371,"PT16","Treated","Diagnosis","M54
+Treated"
+"M54","LSC high only",2080,5986,34.7477447377213,"PT16","Treated","Diagnosis","M54
+Treated"
+"M54","Both high",1245,5986,20.7985299031073,"PT16","Treated","Diagnosis","M54
+Treated"
+"M54","Senescence high only",720,5986,12.0280654861343,"PT16","Treated","Diagnosis","M54
+Treated"
+"M55","Senescence high only",777,6526,11.9062212687711,"PT16","Treated","Diagnosis","M55
+Treated"
+"M55","Neither high",2362,6526,36.1936867912964,"PT16","Treated","Diagnosis","M55
+Treated"
+"M55","LSC high only",2144,6526,32.8532025743181,"PT16","Treated","Diagnosis","M55
+Treated"
+"M55","Both high",1243,6526,19.0468893656145,"PT16","Treated","Diagnosis","M55
+Treated"
+"M60","Senescence high only",1034,5399,19.1516947582886,"PT03","Treated","Relapse","M60
+Treated"
+"M60","Both high",738,5399,13.6691979996296,"PT03","Treated","Relapse","M60
+Treated"
+"M60","Neither high",2744,5399,50.8242267086498,"PT03","Treated","Relapse","M60
+Treated"
+"M60","LSC high only",883,5399,16.3548805334321,"PT03","Treated","Relapse","M60
+Treated"
+"M61","Senescence high only",1024,5761,17.7746918937684,"PT03","Treated","Relapse","M61
+Treated"
+"M61","LSC high only",845,5761,14.6675924318695,"PT03","Treated","Relapse","M61
+Treated"
+"M61","Both high",497,5761,8.6269744835966,"PT03","Treated","Relapse","M61
+Treated"
+"M61","Neither high",3395,5761,58.9307411907655,"PT03","Treated","Relapse","M61
+Treated"
+"M62","Senescence high only",321,1774,18.0947012401353,"PT03","Control","Relapse","M62
+Control"
+"M62","Neither high",815,1774,45.9413754227734,"PT03","Control","Relapse","M62
+Control"
+"M62","LSC high only",419,1774,23.6189402480271,"PT03","Control","Relapse","M62
+Control"
+"M62","Both high",219,1774,12.3449830890643,"PT03","Control","Relapse","M62
+Control"
+"M63","Neither high",5132,7549,67.9825142402967,"PT03","Control","Relapse","M63
+Control"
+"M63","Senescence high only",1207,7549,15.9888726983706,"PT03","Control","Relapse","M63
+Control"
+"M63","LSC high only",919,7549,12.1737978540204,"PT03","Control","Relapse","M63
+Control"
+"M63","Both high",291,7549,3.85481520731223,"PT03","Control","Relapse","M63
+Control"
+"M68","Senescence high only",1176,5541,21.22360584732,"PT15","Control","Diagnosis","M68
+Control"
+"M68","Neither high",2564,5541,46.2732358780004,"PT15","Control","Diagnosis","M68
+Control"
+"M68","Both high",690,5541,12.4526258798051,"PT15","Control","Diagnosis","M68
+Control"
+"M68","LSC high only",1111,5541,20.0505323948746,"PT15","Control","Diagnosis","M68
+Control"
+"M69","Senescence high only",1207,6134,19.6772089990218,"PT15","Control","Diagnosis","M69
+Control"
+"M69","Neither high",3015,6134,49.1522660580372,"PT15","Control","Diagnosis","M69
+Control"
+"M69","LSC high only",1266,6134,20.6390609716335,"PT15","Control","Diagnosis","M69
+Control"
+"M69","Both high",646,6134,10.5314639713075,"PT15","Control","Diagnosis","M69
+Control"
+"M70","LSC high only",171,1939,8.81897885507994,"PT15","Treated","Diagnosis","M70
+Treated"
+"M70","Senescence high only",684,1939,35.2759154203198,"PT15","Treated","Diagnosis","M70
+Treated"
+"M70","Neither high",737,1939,38.0092831356369,"PT15","Treated","Diagnosis","M70
+Treated"
+"M70","Both high",347,1939,17.8958225889634,"PT15","Treated","Diagnosis","M70
+Treated"
+"M71","Neither high",766,2014,38.0337636544191,"PT15","Treated","Diagnosis","M71
+Treated"
+"M71","LSC high only",231,2014,11.4697120158888,"PT15","Treated","Diagnosis","M71
+Treated"
+"M71","Senescence high only",683,2014,33.9126117179742,"PT15","Treated","Diagnosis","M71
+Treated"
+"M71","Both high",334,2014,16.583912611718,"PT15","Treated","Diagnosis","M71
+Treated"
+"M76","Senescence high only",1667,3841,43.4001562093205,"PT01","Treated","Diagnosis","M76
+Treated"
+"M76","Neither high",772,3841,20.0989325696433,"PT01","Treated","Diagnosis","M76
+Treated"
+"M76","LSC high only",450,3841,11.7156990367092,"PT01","Treated","Diagnosis","M76
+Treated"
+"M76","Both high",952,3841,24.785212184327,"PT01","Treated","Diagnosis","M76
+Treated"
+"M77","Both high",951,5259,18.0832857957787,"PT01","Treated","Diagnosis","M77
+Treated"
+"M77","Senescence high only",2328,5259,44.2669709070165,"PT01","Treated","Diagnosis","M77
+Treated"
+"M77","Neither high",1449,5259,27.5527666856817,"PT01","Treated","Diagnosis","M77
+Treated"
+"M77","LSC high only",531,5259,10.0969766115231,"PT01","Treated","Diagnosis","M77
+Treated"
+"M78","LSC high only",991,8550,11.5906432748538,"PT01","Control","Diagnosis","M78
+Control"
+"M78","Both high",808,8550,9.45029239766082,"PT01","Control","Diagnosis","M78
+Control"
+"M78","Senescence high only",2566,8550,30.0116959064327,"PT01","Control","Diagnosis","M78
+Control"
+"M78","Neither high",4185,8550,48.9473684210526,"PT01","Control","Diagnosis","M78
+Control"
+"M79","Neither high",5482,9708,56.4688916357643,"PT01","Control","Diagnosis","M79
+Control"
+"M79","LSC high only",947,9708,9.75484136794396,"PT01","Control","Diagnosis","M79
+Control"
+"M79","Both high",590,9708,6.07746188710342,"PT01","Control","Diagnosis","M79
+Control"
+"M79","Senescence high only",2689,9708,27.6988051091883,"PT01","Control","Diagnosis","M79
+Control"

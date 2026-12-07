@@ -1,0 +1,145 @@
+"annotation_column","label","n_cells"
+"Gate","Bulk",82381
+"Gate","GFPlow",14250
+"SingleR_BlueprintEncodeData_labels","HSC",87160
+"SingleR_BlueprintEncodeData_labels","Monocytes",5433
+"SingleR_BlueprintEncodeData_labels","Erythrocytes",1742
+"SingleR_BlueprintEncodeData_labels",NA,1392
+"SingleR_BlueprintEncodeData_labels","B-cells",415
+"SingleR_BlueprintEncodeData_labels","DC",350
+"SingleR_BlueprintEncodeData_labels","Eosinophils",107
+"SingleR_BlueprintEncodeData_labels","Macrophages",30
+"SingleR_BlueprintEncodeData_labels","CD8+ T-cells",1
+"SingleR_BlueprintEncodeData_labels","NK cells",1
+"SingleR_HumanPrimaryCellAtlasData_labels","GMP",44012
+"SingleR_HumanPrimaryCellAtlasData_labels","CMP",38774
+"SingleR_HumanPrimaryCellAtlasData_labels","Monocyte",6238
+"SingleR_HumanPrimaryCellAtlasData_labels","MEP",3235
+"SingleR_HumanPrimaryCellAtlasData_labels","Pro-Myelocyte",3133
+"SingleR_HumanPrimaryCellAtlasData_labels","Pre-B_cell_CD34-",684
+"SingleR_HumanPrimaryCellAtlasData_labels","B_cell",157
+"SingleR_HumanPrimaryCellAtlasData_labels","DC",98
+"SingleR_HumanPrimaryCellAtlasData_labels","Neutrophils",73
+"SingleR_HumanPrimaryCellAtlasData_labels",NA,65
+"SingleR_HumanPrimaryCellAtlasData_labels","NK_cell",47
+"SingleR_HumanPrimaryCellAtlasData_labels","Erythroblast",39
+"SingleR_HumanPrimaryCellAtlasData_labels","Pro-B_cell_CD34+",27
+"SingleR_HumanPrimaryCellAtlasData_labels","HSC_-G-CSF",23
+"SingleR_HumanPrimaryCellAtlasData_labels","Myelocyte",16
+"SingleR_HumanPrimaryCellAtlasData_labels","BM & Prog.",8
+"SingleR_HumanPrimaryCellAtlasData_labels","HSC_CD34+",1
+"SingleR_HumanPrimaryCellAtlasData_labels","MSC",1
+"SingleR_NovershternHematopoieticData_labels","HSCs",33326
+"SingleR_NovershternHematopoieticData_labels","MEPs",23209
+"SingleR_NovershternHematopoieticData_labels","CMPs",18883
+"SingleR_NovershternHematopoieticData_labels","Dendritic cells",11859
+"SingleR_NovershternHematopoieticData_labels","Erythroid cells",4313
+"SingleR_NovershternHematopoieticData_labels","Monocytes",3719
+"SingleR_NovershternHematopoieticData_labels","GMPs",834
+"SingleR_NovershternHematopoieticData_labels","Eosinophils",197
+"SingleR_NovershternHematopoieticData_labels","B cells",148
+"SingleR_NovershternHematopoieticData_labels","Granulocytes",86
+"SingleR_NovershternHematopoieticData_labels",NA,31
+"SingleR_NovershternHematopoieticData_labels","Basophils",12
+"SingleR_NovershternHematopoieticData_labels","Megakaryocytes",7
+"SingleR_NovershternHematopoieticData_labels","NK cells",7
+"SingleRrefined_BlueprintEncodeData_labels","GMP",55796
+"SingleRrefined_BlueprintEncodeData_labels","CMP",16945
+"SingleRrefined_BlueprintEncodeData_labels","MEP",7505
+"SingleRrefined_BlueprintEncodeData_labels","Monocytes",5162
+"SingleRrefined_BlueprintEncodeData_labels","CLP",4869
+"SingleRrefined_BlueprintEncodeData_labels","Megakaryocytes",2127
+"SingleRrefined_BlueprintEncodeData_labels","MPP",1752
+"SingleRrefined_BlueprintEncodeData_labels",NA,914
+"SingleRrefined_BlueprintEncodeData_labels","Erythrocytes",725
+"SingleRrefined_BlueprintEncodeData_labels","DC",495
+"SingleRrefined_BlueprintEncodeData_labels","HSC",101
+"SingleRrefined_BlueprintEncodeData_labels","Macrophages",99
+"SingleRrefined_BlueprintEncodeData_labels","Eosinophils",69
+"SingleRrefined_BlueprintEncodeData_labels","Memory B-cells",29
+"SingleRrefined_BlueprintEncodeData_labels","naive B-cells",14
+"SingleRrefined_BlueprintEncodeData_labels","Class-switched memory B-cells",13
+"SingleRrefined_BlueprintEncodeData_labels","Plasma cells",13
+"SingleRrefined_BlueprintEncodeData_labels","CD8+ T-cells",1
+"SingleRrefined_BlueprintEncodeData_labels","Neutrophils",1
+"SingleRrefined_BlueprintEncodeData_labels","NK cells",1
+"SingleRrefined_HumanPrimaryCellAtlasData_labels","GMP",44328
+"SingleRrefined_HumanPrimaryCellAtlasData_labels","CMP",40491
+"SingleRrefined_HumanPrimaryCellAtlasData_labels","MEP",3597
+"SingleRrefined_HumanPrimaryCellAtlasData_labels","Monocyte:CD16-",2153
+"SingleRrefined_HumanPrimaryCellAtlasData_labels","Pro-Myelocyte",1912
+"SingleRrefined_HumanPrimaryCellAtlasData_labels","Monocyte:CD16+",1262
+"SingleRrefined_HumanPrimaryCellAtlasData_labels","Pre-B_cell_CD34-",508
+"SingleRrefined_HumanPrimaryCellAtlasData_labels","Monocyte",347
+"SingleRrefined_HumanPrimaryCellAtlasData_labels","Monocyte:leukotriene_D4",241
+"SingleRrefined_HumanPrimaryCellAtlasData_labels","Monocyte:CD14+",219
+"SingleRrefined_HumanPrimaryCellAtlasData_labels","B_cell",213
+"SingleRrefined_HumanPrimaryCellAtlasData_labels","Pro-B_cell_CD34+",203
+"SingleRrefined_HumanPrimaryCellAtlasData_labels",NA,181
+"SingleRrefined_HumanPrimaryCellAtlasData_labels","Macrophage:monocyte-derived:M-CSF/IFNg",116
+"SingleRrefined_HumanPrimaryCellAtlasData_labels","B_cell:immature",108
+"SingleRrefined_HumanPrimaryCellAtlasData_labels","Neutrophil:uropathogenic_E._coli_UTI89",94
+"SingleRrefined_HumanPrimaryCellAtlasData_labels","Erythroblast",93
+"SingleRrefined_HumanPrimaryCellAtlasData_labels","NK_cell",78
+"SingleRrefined_HumanPrimaryCellAtlasData_labels","DC:monocyte-derived:mature",72
+"SingleRrefined_HumanPrimaryCellAtlasData_labels","NK_cell:CD56hiCD62L+",52
+"SingleRrefined_HumanPrimaryCellAtlasData_labels","DC:monocyte-derived:Poly(IC)",48
+"SingleRrefined_HumanPrimaryCellAtlasData_labels","B_cell:Naive",43
+"SingleRrefined_HumanPrimaryCellAtlasData_labels","DC:monocyte-derived:AEC-conditioned",41
+"SingleRrefined_HumanPrimaryCellAtlasData_labels","Monocyte:anti-FcgRIIB",33
+"SingleRrefined_HumanPrimaryCellAtlasData_labels","B_cell:Memory",31
+"SingleRrefined_HumanPrimaryCellAtlasData_labels","Neutrophil:commensal_E._coli_MG1655",28
+"SingleRrefined_HumanPrimaryCellAtlasData_labels","Myelocyte",25
+"SingleRrefined_HumanPrimaryCellAtlasData_labels","Macrophage:monocyte-derived:M-CSF/IFNg/Pam3Cys",21
+"SingleRrefined_HumanPrimaryCellAtlasData_labels","DC:monocyte-derived:AM580",18
+"SingleRrefined_HumanPrimaryCellAtlasData_labels","NK_cell:IL2",9
+"SingleRrefined_HumanPrimaryCellAtlasData_labels","DC:monocyte-derived",8
+"SingleRrefined_HumanPrimaryCellAtlasData_labels","Neutrophil",8
+"SingleRrefined_HumanPrimaryCellAtlasData_labels","HSC_-G-CSF",6
+"SingleRrefined_HumanPrimaryCellAtlasData_labels","T_cell:CD4+",6
+"SingleRrefined_HumanPrimaryCellAtlasData_labels","DC:monocyte-derived:Schuler_treatment",5
+"SingleRrefined_HumanPrimaryCellAtlasData_labels","Macrophage:monocyte-derived:M-CSF",5
+"SingleRrefined_HumanPrimaryCellAtlasData_labels","HSC_CD34+",4
+"SingleRrefined_HumanPrimaryCellAtlasData_labels","T_cell:gamma-delta",4
+"SingleRrefined_HumanPrimaryCellAtlasData_labels","DC:monocyte-derived:CD40L",3
+"SingleRrefined_HumanPrimaryCellAtlasData_labels","Neutrophil:GM-CSF_IFNg",3
+"SingleRrefined_HumanPrimaryCellAtlasData_labels","DC:monocyte-derived:A._fumigatus_germ_tubes_6h",2
+"SingleRrefined_HumanPrimaryCellAtlasData_labels","DC:monocyte-derived:LPS",2
+"SingleRrefined_HumanPrimaryCellAtlasData_labels","Monocyte:CXCL4",2
+"SingleRrefined_HumanPrimaryCellAtlasData_labels","Monocyte:F._tularensis_novicida",2
+"SingleRrefined_HumanPrimaryCellAtlasData_labels","B_cell:CXCR4+_centroblast",1
+"SingleRrefined_HumanPrimaryCellAtlasData_labels","DC:monocyte-derived:anti-DC-SIGN_2h",1
+"SingleRrefined_HumanPrimaryCellAtlasData_labels","DC:monocyte-derived:rosiglitazone",1
+"SingleRrefined_HumanPrimaryCellAtlasData_labels","Macrophage:monocyte-derived:IFNa",1
+"SingleRrefined_HumanPrimaryCellAtlasData_labels","Macrophage:monocyte-derived:IL-4/Dex/cntrl",1
+"SingleRrefined_HumanPrimaryCellAtlasData_labels","T_cell:CD4+_central_memory",1
+"SingleRrefined_NovershternHematopoieticData_labels","Hematopoietic stem cells_CD133+ CD34dim",29972
+"SingleRrefined_NovershternHematopoieticData_labels","Erythroid_CD34+ CD71+ GlyA-",19540
+"SingleRrefined_NovershternHematopoieticData_labels","Common myeloid progenitors",16259
+"SingleRrefined_NovershternHematopoieticData_labels","Myeloid Dendritic Cells",10500
+"SingleRrefined_NovershternHematopoieticData_labels","Megakaryocyte/erythroid progenitors",8478
+"SingleRrefined_NovershternHematopoieticData_labels","Erythroid_CD34- CD71+ GlyA-",3189
+"SingleRrefined_NovershternHematopoieticData_labels","Monocytes",2778
+"SingleRrefined_NovershternHematopoieticData_labels","Plasmacytoid Dendritic Cells",2169
+"SingleRrefined_NovershternHematopoieticData_labels","Granulocyte/monocyte progenitors",1285
+"SingleRrefined_NovershternHematopoieticData_labels","Colony Forming Unit-Monocytes",1203
+"SingleRrefined_NovershternHematopoieticData_labels",NA,291
+"SingleRrefined_NovershternHematopoieticData_labels","Erythroid_CD34- CD71lo GlyA+",247
+"SingleRrefined_NovershternHematopoieticData_labels","Eosinophils",189
+"SingleRrefined_NovershternHematopoieticData_labels","Erythroid_CD34- CD71+ GlyA+",127
+"SingleRrefined_NovershternHematopoieticData_labels","Hematopoietic stem cells_CD38- CD34+",100
+"SingleRrefined_NovershternHematopoieticData_labels","Mature B cells class switched",64
+"SingleRrefined_NovershternHematopoieticData_labels","Colony Forming Unit-Megakaryocytic",55
+"SingleRrefined_NovershternHematopoieticData_labels","Naive B cells",52
+"SingleRrefined_NovershternHematopoieticData_labels","Granulocytes (Neutrophilic Metamyelocytes)",44
+"SingleRrefined_NovershternHematopoieticData_labels","Granulocytes (Neutrophils)",35
+"SingleRrefined_NovershternHematopoieticData_labels","Colony Forming Unit-Granulocytes",23
+"SingleRrefined_NovershternHematopoieticData_labels","Mature B cells class able to switch",8
+"SingleRrefined_NovershternHematopoieticData_labels","Mature NK cells_CD56- CD16+ CD3-",7
+"SingleRrefined_NovershternHematopoieticData_labels","Pro B cells",6
+"SingleRrefined_NovershternHematopoieticData_labels","Basophils",3
+"SingleRrefined_NovershternHematopoieticData_labels","Mature B cells",3
+"SingleRrefined_NovershternHematopoieticData_labels","CD8+ Effector Memory RA",1
+"SingleRrefined_NovershternHematopoieticData_labels","Mature NK cells_CD56+ CD16+ CD3-",1
+"SingleRrefined_NovershternHematopoieticData_labels","Megakaryocytes",1
+"SingleRrefined_NovershternHematopoieticData_labels","NK T cells",1

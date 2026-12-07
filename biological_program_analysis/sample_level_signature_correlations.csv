@@ -1,0 +1,17 @@
+"sample_id","donor","condition","timepoint","cells","spearman_rho"
+"M52","PT16","Control","Diagnosis",9846,0.205673670298338
+"M53","PT16","Control","Diagnosis",10804,0.198580848298539
+"M54","PT16","Treated","Diagnosis",5986,0.219723371614212
+"M55","PT16","Treated","Diagnosis",6526,0.245872148201579
+"M60","PT03","Treated","Relapse",5399,0.329283458295705
+"M61","PT03","Treated","Relapse",5761,0.282473546961806
+"M62","PT03","Control","Relapse",1774,0.156355025215743
+"M63","PT03","Control","Relapse",7549,0.14207247049825
+"M68","PT15","Control","Diagnosis",5541,0.137707082278445
+"M69","PT15","Control","Diagnosis",6134,0.13686965846941
+"M70","PT15","Treated","Diagnosis",1939,0.257968823098306
+"M71","PT15","Treated","Diagnosis",2014,0.254754607660969
+"M76","PT01","Treated","Diagnosis",3841,0.020007284875526
+"M77","PT01","Treated","Diagnosis",5259,0.0634220753823874
+"M78","PT01","Control","Diagnosis",8550,0.0762952704834684
+"M79","PT01","Control","Diagnosis",9708,0.100156505843647

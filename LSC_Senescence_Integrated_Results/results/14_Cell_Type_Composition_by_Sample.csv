@@ -1,0 +1,321 @@
+sample_id,cell_type,n_cells,proportion,donor,condition,timepoint,sample_label,panel
+M52,CMPs,1258,0.12779357984559123,PT16,Control,Diagnosis,"M52
+Control",PT16 - Diagnosis
+M52,Dendritic cells,1,1.0158472165786265e-4,PT16,Control,Diagnosis,"M52
+Control",PT16 - Diagnosis
+M52,Erythroid cells,122,0.012393336042259244,PT16,Control,Diagnosis,"M52
+Control",PT16 - Diagnosis
+M52,GMPs,15,0.0015237708248679398,PT16,Control,Diagnosis,"M52
+Control",PT16 - Diagnosis
+M52,HSCs,5205,0.5287484762291751,PT16,Control,Diagnosis,"M52
+Control",PT16 - Diagnosis
+M52,MEPs,3174,0.32242990654205606,PT16,Control,Diagnosis,"M52
+Control",PT16 - Diagnosis
+M52,Megakaryocytes,1,1.0158472165786265e-4,PT16,Control,Diagnosis,"M52
+Control",PT16 - Diagnosis
+M52,Monocytes,68,0.00690776107273466,PT16,Control,Diagnosis,"M52
+Control",PT16 - Diagnosis
+M53,CMPs,1358,0.12571745972967968,PT16,Control,Diagnosis,"M53
+Control",PT16 - Diagnosis
+M53,Dendritic cells,4,3.7030179596371043e-4,PT16,Control,Diagnosis,"M53
+Control",PT16 - Diagnosis
+M53,Erythroid cells,107,0.009905573042029254,PT16,Control,Diagnosis,"M53
+Control",PT16 - Diagnosis
+M53,GMPs,13,0.001203480836882059,PT16,Control,Diagnosis,"M53
+Control",PT16 - Diagnosis
+M53,HSCs,5711,0.5286983891871876,PT16,Control,Diagnosis,"M53
+Control",PT16 - Diagnosis
+M53,MEPs,3554,0.3290131457137567,PT16,Control,Diagnosis,"M53
+Control",PT16 - Diagnosis
+M53,Monocytes,54,0.004999074245510091,PT16,Control,Diagnosis,"M53
+Control",PT16 - Diagnosis
+M53,NK cells,1,9.257544899092761e-5,PT16,Control,Diagnosis,"M53
+Control",PT16 - Diagnosis
+M54,CMPs,527,0.08808290155440414,PT16,Treated,Diagnosis,"M54
+Treated",PT16 - Diagnosis
+M54,Dendritic cells,2,3.3428046130703663e-4,PT16,Treated,Diagnosis,"M54
+Treated",PT16 - Diagnosis
+M54,Erythroid cells,1547,0.2585659368209928,PT16,Treated,Diagnosis,"M54
+Treated",PT16 - Diagnosis
+M54,GMPs,8,0.0013371218452281465,PT16,Treated,Diagnosis,"M54
+Treated",PT16 - Diagnosis
+M54,Granulocytes,1,1.6714023065351831e-4,PT16,Treated,Diagnosis,"M54
+Treated",PT16 - Diagnosis
+M54,HSCs,2044,0.3416346314557914,PT16,Treated,Diagnosis,"M54
+Treated",PT16 - Diagnosis
+M54,MEPs,1817,0.30369379909744276,PT16,Treated,Diagnosis,"M54
+Treated",PT16 - Diagnosis
+M54,Monocytes,37,0.006184188534180177,PT16,Treated,Diagnosis,"M54
+Treated",PT16 - Diagnosis
+M55,CMPs,664,0.10176245210727969,PT16,Treated,Diagnosis,"M55
+Treated",PT16 - Diagnosis
+M55,Dendritic cells,8,0.0012260536398467432,PT16,Treated,Diagnosis,"M55
+Treated",PT16 - Diagnosis
+M55,Erythroid cells,1665,0.25517241379310346,PT16,Treated,Diagnosis,"M55
+Treated",PT16 - Diagnosis
+M55,GMPs,17,0.0026053639846743294,PT16,Treated,Diagnosis,"M55
+Treated",PT16 - Diagnosis
+M55,HSCs,2155,0.3302681992337165,PT16,Treated,Diagnosis,"M55
+Treated",PT16 - Diagnosis
+M55,MEPs,1982,0.30375478927203065,PT16,Treated,Diagnosis,"M55
+Treated",PT16 - Diagnosis
+M55,Monocytes,34,0.005210727969348659,PT16,Treated,Diagnosis,"M55
+Treated",PT16 - Diagnosis
+M60,B cells,1,1.852537977028529e-4,PT03,Treated,Relapse,"M60
+Treated",PT03 - Relapse
+M60,CMPs,2161,0.40033345683586513,PT03,Treated,Relapse,"M60
+Treated",PT03 - Relapse
+M60,Dendritic cells,92,0.017043349388662466,PT03,Treated,Relapse,"M60
+Treated",PT03 - Relapse
+M60,Eosinophils,92,0.017043349388662466,PT03,Treated,Relapse,"M60
+Treated",PT03 - Relapse
+M60,Erythroid cells,195,0.03612449055205632,PT03,Treated,Relapse,"M60
+Treated",PT03 - Relapse
+M60,GMPs,69,0.01278251204149685,PT03,Treated,Relapse,"M60
+Treated",PT03 - Relapse
+M60,Granulocytes,1,1.852537977028529e-4,PT03,Treated,Relapse,"M60
+Treated",PT03 - Relapse
+M60,HSCs,1148,0.21267135976287513,PT03,Treated,Relapse,"M60
+Treated",PT03 - Relapse
+M60,MEPs,1498,0.27751018895887364,PT03,Treated,Relapse,"M60
+Treated",PT03 - Relapse
+M60,Megakaryocytes,4,7.410151908114116e-4,PT03,Treated,Relapse,"M60
+Treated",PT03 - Relapse
+M60,Monocytes,137,0.02537977028529085,PT03,Treated,Relapse,"M60
+Treated",PT03 - Relapse
+M61,Basophils,1,1.7370158068438424e-4,PT03,Treated,Relapse,"M61
+Treated",PT03 - Relapse
+M61,CMPs,2525,0.43859649122807015,PT03,Treated,Relapse,"M61
+Treated",PT03 - Relapse
+M61,Dendritic cells,82,0.014243529616119507,PT03,Treated,Relapse,"M61
+Treated",PT03 - Relapse
+M61,Eosinophils,91,0.015806843842278966,PT03,Treated,Relapse,"M61
+Treated",PT03 - Relapse
+M61,Erythroid cells,222,0.0385617509119333,PT03,Treated,Relapse,"M61
+Treated",PT03 - Relapse
+M61,GMPs,85,0.014764634358172659,PT03,Treated,Relapse,"M61
+Treated",PT03 - Relapse
+M61,Granulocytes,4,6.94806322737537e-4,PT03,Treated,Relapse,"M61
+Treated",PT03 - Relapse
+M61,HSCs,1227,0.21313183949973943,PT03,Treated,Relapse,"M61
+Treated",PT03 - Relapse
+M61,MEPs,1421,0.24682994615251,PT03,Treated,Relapse,"M61
+Treated",PT03 - Relapse
+M61,Megakaryocytes,2,3.474031613687685e-4,PT03,Treated,Relapse,"M61
+Treated",PT03 - Relapse
+M61,Monocytes,97,0.01684905332638527,PT03,Treated,Relapse,"M61
+Treated",PT03 - Relapse
+M62,B cells,2,0.0011273957158962795,PT03,Control,Relapse,"M62
+Control",PT03 - Relapse
+M62,CMPs,363,0.20462232243517475,PT03,Control,Relapse,"M62
+Control",PT03 - Relapse
+M62,Dendritic cells,18,0.010146561443066516,PT03,Control,Relapse,"M62
+Control",PT03 - Relapse
+M62,Eosinophils,1,5.636978579481398e-4,PT03,Control,Relapse,"M62
+Control",PT03 - Relapse
+M62,Erythroid cells,19,0.010710259301014656,PT03,Control,Relapse,"M62
+Control",PT03 - Relapse
+M62,GMPs,16,0.009019165727170236,PT03,Control,Relapse,"M62
+Control",PT03 - Relapse
+M62,Granulocytes,1,5.636978579481398e-4,PT03,Control,Relapse,"M62
+Control",PT03 - Relapse
+M62,HSCs,443,0.24971815107102593,PT03,Control,Relapse,"M62
+Control",PT03 - Relapse
+M62,MEPs,885,0.49887260428410374,PT03,Control,Relapse,"M62
+Control",PT03 - Relapse
+M62,Monocytes,26,0.014656144306651634,PT03,Control,Relapse,"M62
+Control",PT03 - Relapse
+M63,B cells,2,2.650762094102054e-4,PT03,Control,Relapse,"M63
+Control",PT03 - Relapse
+M63,Basophils,1,1.325381047051027e-4,PT03,Control,Relapse,"M63
+Control",PT03 - Relapse
+M63,CMPs,2646,0.3506958250497018,PT03,Control,Relapse,"M63
+Control",PT03 - Relapse
+M63,Dendritic cells,107,0.01418157720344599,PT03,Control,Relapse,"M63
+Control",PT03 - Relapse
+M63,Eosinophils,1,1.325381047051027e-4,PT03,Control,Relapse,"M63
+Control",PT03 - Relapse
+M63,Erythroid cells,50,0.0066269052352551355,PT03,Control,Relapse,"M63
+Control",PT03 - Relapse
+M63,GMPs,92,0.01219350563286945,PT03,Control,Relapse,"M63
+Control",PT03 - Relapse
+M63,Granulocytes,3,3.9761431411530816e-4,PT03,Control,Relapse,"M63
+Control",PT03 - Relapse
+M63,HSCs,1737,0.23021868787276342,PT03,Control,Relapse,"M63
+Control",PT03 - Relapse
+M63,MEPs,2800,0.3711066931742876,PT03,Control,Relapse,"M63
+Control",PT03 - Relapse
+M63,Monocytes,106,0.014049039098740888,PT03,Control,Relapse,"M63
+Control",PT03 - Relapse
+M68,B cells,21,0.0037926675094816687,PT15,Control,Diagnosis,"M68
+Control",PT15 - Diagnosis
+M68,CMPs,1729,0.3122629582806574,PT15,Control,Diagnosis,"M68
+Control",PT15 - Diagnosis
+M68,Dendritic cells,382,0.06899042802961892,PT15,Control,Diagnosis,"M68
+Control",PT15 - Diagnosis
+M68,Eosinophils,3,5.41809644211667e-4,PT15,Control,Diagnosis,"M68
+Control",PT15 - Diagnosis
+M68,Erythroid cells,17,0.0030702546505327797,PT15,Control,Diagnosis,"M68
+Control",PT15 - Diagnosis
+M68,GMPs,80,0.014448257178977787,PT15,Control,Diagnosis,"M68
+Control",PT15 - Diagnosis
+M68,Granulocytes,19,0.003431461080007224,PT15,Control,Diagnosis,"M68
+Control",PT15 - Diagnosis
+M68,HSCs,1679,0.3032327975437963,PT15,Control,Diagnosis,"M68
+Control",PT15 - Diagnosis
+M68,MEPs,1179,0.2129311901751851,PT15,Control,Diagnosis,"M68
+Control",PT15 - Diagnosis
+M68,Monocytes,426,0.07693696947805671,PT15,Control,Diagnosis,"M68
+Control",PT15 - Diagnosis
+M68,NK cells,2,3.6120642947444465e-4,PT15,Control,Diagnosis,"M68
+Control",PT15 - Diagnosis
+M69,B cells,18,0.0029354207436399216,PT15,Control,Diagnosis,"M69
+Control",PT15 - Diagnosis
+M69,Basophils,4,6.523157208088715e-4,PT15,Control,Diagnosis,"M69
+Control",PT15 - Diagnosis
+M69,CMPs,1912,0.31180691454664056,PT15,Control,Diagnosis,"M69
+Control",PT15 - Diagnosis
+M69,Dendritic cells,413,0.06735159817351598,PT15,Control,Diagnosis,"M69
+Control",PT15 - Diagnosis
+M69,Eosinophils,1,1.6307893020221786e-4,PT15,Control,Diagnosis,"M69
+Control",PT15 - Diagnosis
+M69,Erythroid cells,11,0.0017938682322243965,PT15,Control,Diagnosis,"M69
+Control",PT15 - Diagnosis
+M69,GMPs,101,0.016470971950424004,PT15,Control,Diagnosis,"M69
+Control",PT15 - Diagnosis
+M69,Granulocytes,15,0.002446183953033268,PT15,Control,Diagnosis,"M69
+Control",PT15 - Diagnosis
+M69,HSCs,1891,0.308382257012394,PT15,Control,Diagnosis,"M69
+Control",PT15 - Diagnosis
+M69,MEPs,1325,0.21607958251793868,PT15,Control,Diagnosis,"M69
+Control",PT15 - Diagnosis
+M69,Monocytes,439,0.07159165035877364,PT15,Control,Diagnosis,"M69
+Control",PT15 - Diagnosis
+M69,NK cells,2,3.2615786040443573e-4,PT15,Control,Diagnosis,"M69
+Control",PT15 - Diagnosis
+M70,B cells,19,0.00980392156862745,PT15,Treated,Diagnosis,"M70
+Treated",PT15 - Diagnosis
+M70,Basophils,3,0.0015479876160990713,PT15,Treated,Diagnosis,"M70
+Treated",PT15 - Diagnosis
+M70,CMPs,840,0.43343653250773995,PT15,Treated,Diagnosis,"M70
+Treated",PT15 - Diagnosis
+M70,Dendritic cells,209,0.10784313725490197,PT15,Treated,Diagnosis,"M70
+Treated",PT15 - Diagnosis
+M70,Erythroid cells,11,0.005675954592363261,PT15,Treated,Diagnosis,"M70
+Treated",PT15 - Diagnosis
+M70,GMPs,39,0.020123839009287926,PT15,Treated,Diagnosis,"M70
+Treated",PT15 - Diagnosis
+M70,Granulocytes,15,0.007739938080495356,PT15,Treated,Diagnosis,"M70
+Treated",PT15 - Diagnosis
+M70,HSCs,249,0.12848297213622292,PT15,Treated,Diagnosis,"M70
+Treated",PT15 - Diagnosis
+M70,MEPs,212,0.10939112487100103,PT15,Treated,Diagnosis,"M70
+Treated",PT15 - Diagnosis
+M70,Monocytes,340,0.17543859649122806,PT15,Treated,Diagnosis,"M70
+Treated",PT15 - Diagnosis
+M70,NK cells,1,5.159958720330237e-4,PT15,Treated,Diagnosis,"M70
+Treated",PT15 - Diagnosis
+M71,B cells,16,0.007944389275074478,PT15,Treated,Diagnosis,"M71
+Treated",PT15 - Diagnosis
+M71,Basophils,2,9.930486593843098e-4,PT15,Treated,Diagnosis,"M71
+Treated",PT15 - Diagnosis
+M71,CMPs,856,0.42502482621648463,PT15,Treated,Diagnosis,"M71
+Treated",PT15 - Diagnosis
+M71,Dendritic cells,189,0.09384309831181728,PT15,Treated,Diagnosis,"M71
+Treated",PT15 - Diagnosis
+M71,Erythroid cells,11,0.005461767626613704,PT15,Treated,Diagnosis,"M71
+Treated",PT15 - Diagnosis
+M71,GMPs,55,0.02730883813306852,PT15,Treated,Diagnosis,"M71
+Treated",PT15 - Diagnosis
+M71,Granulocytes,18,0.00893743793445879,PT15,Treated,Diagnosis,"M71
+Treated",PT15 - Diagnosis
+M71,HSCs,230,0.11420059582919563,PT15,Treated,Diagnosis,"M71
+Treated",PT15 - Diagnosis
+M71,MEPs,221,0.10973187686196624,PT15,Treated,Diagnosis,"M71
+Treated",PT15 - Diagnosis
+M71,Monocytes,416,0.20655412115193644,PT15,Treated,Diagnosis,"M71
+Treated",PT15 - Diagnosis
+M76,B cells,17,0.0044259307472012495,PT01,Treated,Diagnosis,"M76
+Treated",PT01 - Diagnosis
+M76,CMPs,316,0.08227024212444675,PT01,Treated,Diagnosis,"M76
+Treated",PT01 - Diagnosis
+M76,Dendritic cells,1803,0.46940900807081487,PT01,Treated,Diagnosis,"M76
+Treated",PT01 - Diagnosis
+M76,Eosinophils,1,2.603488674824265e-4,PT01,Treated,Diagnosis,"M76
+Treated",PT01 - Diagnosis
+M76,Erythroid cells,110,0.02863837542306691,PT01,Treated,Diagnosis,"M76
+Treated",PT01 - Diagnosis
+M76,GMPs,19,0.004946628482166103,PT01,Treated,Diagnosis,"M76
+Treated",PT01 - Diagnosis
+M76,Granulocytes,2,5.20697734964853e-4,PT01,Treated,Diagnosis,"M76
+Treated",PT01 - Diagnosis
+M76,HSCs,709,0.18458734704504035,PT01,Treated,Diagnosis,"M76
+Treated",PT01 - Diagnosis
+M76,MEPs,536,0.13954699297058057,PT01,Treated,Diagnosis,"M76
+Treated",PT01 - Diagnosis
+M76,Monocytes,328,0.08539442853423587,PT01,Treated,Diagnosis,"M76
+Treated",PT01 - Diagnosis
+M77,B cells,21,0.003996954701180053,PT01,Treated,Diagnosis,"M77
+Treated",PT01 - Diagnosis
+M77,CMPs,540,0.10277883517320137,PT01,Treated,Diagnosis,"M77
+Treated",PT01 - Diagnosis
+M77,Dendritic cells,2532,0.48191853825656644,PT01,Treated,Diagnosis,"M77
+Treated",PT01 - Diagnosis
+M77,Eosinophils,1,1.9033117624666921e-4,PT01,Treated,Diagnosis,"M77
+Treated",PT01 - Diagnosis
+M77,Erythroid cells,126,0.02398172820708032,PT01,Treated,Diagnosis,"M77
+Treated",PT01 - Diagnosis
+M77,GMPs,36,0.006851922344880091,PT01,Treated,Diagnosis,"M77
+Treated",PT01 - Diagnosis
+M77,Granulocytes,2,3.8066235249333843e-4,PT01,Treated,Diagnosis,"M77
+Treated",PT01 - Diagnosis
+M77,HSCs,925,0.176056338028169,PT01,Treated,Diagnosis,"M77
+Treated",PT01 - Diagnosis
+M77,MEPs,650,0.12371526456033498,PT01,Treated,Diagnosis,"M77
+Treated",PT01 - Diagnosis
+M77,Monocytes,420,0.07993909402360107,PT01,Treated,Diagnosis,"M77
+Treated",PT01 - Diagnosis
+M77,NK cells,1,1.9033117624666921e-4,PT01,Treated,Diagnosis,"M77
+Treated",PT01 - Diagnosis
+M78,B cells,12,0.0014038371548900327,PT01,Control,Diagnosis,"M78
+Control",PT01 - Diagnosis
+M78,CMPs,496,0.05802526906878802,PT01,Control,Diagnosis,"M78
+Control",PT01 - Diagnosis
+M78,Dendritic cells,2890,0.33809078146934957,PT01,Control,Diagnosis,"M78
+Control",PT01 - Diagnosis
+M78,Eosinophils,3,3.5095928872250817e-4,PT01,Control,Diagnosis,"M78
+Control",PT01 - Diagnosis
+M78,Erythroid cells,49,0.005732335049134301,PT01,Control,Diagnosis,"M78
+Control",PT01 - Diagnosis
+M78,GMPs,95,0.011113710809546092,PT01,Control,Diagnosis,"M78
+Control",PT01 - Diagnosis
+M78,Granulocytes,2,2.339728591483388e-4,PT01,Control,Diagnosis,"M78
+Control",PT01 - Diagnosis
+M78,HSCs,3768,0.4408048666354703,PT01,Control,Diagnosis,"M78
+Control",PT01 - Diagnosis
+M78,MEPs,893,0.10446888160973328,PT01,Control,Diagnosis,"M78
+Control",PT01 - Diagnosis
+M78,Monocytes,340,0.0397753860552176,PT01,Control,Diagnosis,"M78
+Control",PT01 - Diagnosis
+M79,B cells,19,0.001957148743304491,PT01,Control,Diagnosis,"M79
+Control",PT01 - Diagnosis
+M79,Basophils,1,1.0300782859497322e-4,PT01,Control,Diagnosis,"M79
+Control",PT01 - Diagnosis
+M79,CMPs,692,0.07128141738772147,PT01,Control,Diagnosis,"M79
+Control",PT01 - Diagnosis
+M79,Dendritic cells,3127,0.32210548001648126,PT01,Control,Diagnosis,"M79
+Control",PT01 - Diagnosis
+M79,Eosinophils,3,3.0902348578491963e-4,PT01,Control,Diagnosis,"M79
+Control",PT01 - Diagnosis
+M79,Erythroid cells,51,0.005253399258343634,PT01,Control,Diagnosis,"M79
+Control",PT01 - Diagnosis
+M79,GMPs,94,0.009682735887927483,PT01,Control,Diagnosis,"M79
+Control",PT01 - Diagnosis
+M79,Granulocytes,3,3.0902348578491963e-4,PT01,Control,Diagnosis,"M79
+Control",PT01 - Diagnosis
+M79,HSCs,4205,0.43314791924186236,PT01,Control,Diagnosis,"M79
+Control",PT01 - Diagnosis
+M79,MEPs,1062,0.10939431396786156,PT01,Control,Diagnosis,"M79
+Control",PT01 - Diagnosis
+M79,Monocytes,451,0.046456530696332925,PT01,Control,Diagnosis,"M79
+Control",PT01 - Diagnosis

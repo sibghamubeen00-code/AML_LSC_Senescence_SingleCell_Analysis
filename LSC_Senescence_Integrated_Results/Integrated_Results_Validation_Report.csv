@@ -1,0 +1,10 @@
+"check","passed"
+"Metadata cell IDs are unique",TRUE
+"Score cell IDs are unique",TRUE
+"All score cells matched metadata",TRUE
+"No sample annotation mismatches",TRUE
+"No donor annotation mismatches",TRUE
+"No condition annotation mismatches",TRUE
+"No timepoint annotation mismatches",TRUE
+"All four expected donors represented",TRUE
+"All 16 expected samples represented",TRUE

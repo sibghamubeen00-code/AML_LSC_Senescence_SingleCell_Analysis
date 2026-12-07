@@ -1,0 +1,6 @@
+"item","value"
+"score_rows","96631"
+"metadata_rows","96631"
+"matched_score_ids","96631"
+"unmatched_score_ids","0"
+"candidate_annotation_columns","SingleR_BlueprintEncodeData_labels; SingleRrefined_BlueprintEncodeData_labels; SingleR_HumanPrimaryCellAtlasData_labels; SingleRrefined_HumanPrimaryCellAtlasData_labels; SingleR_NovershternHematopoieticData_labels; SingleRrefined_NovershternHematopoieticData_labels; Gate"
