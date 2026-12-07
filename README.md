@@ -16,13 +16,11 @@ Do AML PDX cells with higher expression of an LSC-like gene program (GAL_LEUKEMI
    * Within donors: PT01 0.124, PT03 0.265, PT15 0.156, PT16 0.283
    * Across the 16 sample means: rho = -0.0147, p = 0.957
 
-<p>
-  <img src="biological_program_analysis/plots/LSC_vs_senescence_cell_scatter_updated.png" width="49%" alt="Cell-level scatter of LSC-like vs senescence-associated scores">
-  <img src="biological_program_analysis/plots/LSC_vs_senescence_sample_means_coloured.png" width="49%" alt="Sample-mean scatter of LSC-like vs senescence-associated scores">
-</p>
+![Cell-level scatter](biological_program_analysis/plots/LSC_vs_senescence_cell_scatter_updated.png)
 
-*Plot 1. Left: each dot is one cell (n = 96,631), Spearman rho = 0.169. Right: each dot is one sample mean (n = 16), colored by condition, Spearman rho = -0.0147 (p = 0.957). The positive cell-level association does not carry over to sample means.*
+![Sample-mean scatter](biological_program_analysis/plots/LSC_vs_senescence_sample_means_coloured.png)
 
+*Plot 1. Top: each dot is one cell (n = 96,631), Spearman rho = 0.169. Bottom: each dot is one sample mean (n = 16), colored by condition, Spearman rho = -0.0147 (p = 0.957). The positive cell-level association does not carry over to sample means.*
 * Donor-paired treated-minus-control differences (sample means averaged within donor and timepoint):
    * Diagnosis (3 donor pairs: PT01, PT15, PT16):
       * LSC-like score: median +0.00793 (range -0.00502 to +0.0137), increased in 2 of 3 donors
