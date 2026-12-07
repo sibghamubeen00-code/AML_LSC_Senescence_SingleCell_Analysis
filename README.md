@@ -16,11 +16,14 @@ Do AML PDX cells with higher expression of an LSC-like gene program (GAL_LEUKEMI
    * Within donors: PT01 0.124, PT03 0.265, PT15 0.156, PT16 0.283
    * Across the 16 sample means: rho = -0.0147, p = 0.957
 
-![Cell-level scatter](biological_program_analysis/plots/LSC_vs_senescence_cell_scatter_updated.png)
+![Cell-level scatter of LSC-associated vs senescence-associated signature scores](biological_program_analysis/plots/LSC_vs_senescence_cell_scatter_updated.png)
 
-![Sample-mean scatter](biological_program_analysis/plots/LSC_vs_senescence_sample_means_coloured.png)
+*Plot 1A. Cell-level association between LSC-associated and senescence-associated signature scores. Each dot is one AML PDX cell (n = 96,631), colored by LSC score. The red line is the fitted trend. Spearman rho = 0.169.*
 
-*Plot 1. Top: each dot is one cell (n = 96,631), Spearman rho = 0.169. Bottom: each dot is one sample mean (n = 16), colored by condition, Spearman rho = -0.0147 (p = 0.957). The positive cell-level association does not carry over to sample means.*
+![Sample-mean scatter of LSC-associated vs senescence-associated signature scores, colored by condition](biological_program_analysis/plots/LSC_vs_senescence_sample_means_coloured.png)
+
+*Plot 1B. Sample-level association between mean LSC-associated and mean senescence-associated scores. Each dot is one sample mean (n = 16), colored by condition (blue = control, red = treated). Spearman rho = -0.0147 (p = 0.957). The positive cell-level association in 1A does not carry over to sample means.*
+
 * Donor-paired treated-minus-control differences (sample means averaged within donor and timepoint):
    * Diagnosis (3 donor pairs: PT01, PT15, PT16):
       * LSC-like score: median +0.00793 (range -0.00502 to +0.0137), increased in 2 of 3 donors
@@ -29,9 +32,13 @@ Do AML PDX cells with higher expression of an LSC-like gene program (GAL_LEUKEMI
       * LSC-like score: -0.00228
       * Senescence-associated score: -0.00258
 
-![Donor-paired treated-minus-control differences](LSC_Senescence_Integrated_Results/plots/15_Donor_Aware_Treatment_Effects.png)
+![Donor-paired treated-minus-control differences in LSC-like (left) and senescence-associated (right) scores](LSC_Senescence_Integrated_Results/plots/15_Donor_Aware_Treatment_Effects.png)
 
-*Plot 2. Each dot is one donor: the mean of its treated samples minus the mean of its control samples. The dashed line marks no difference. Diagnosis has 3 donor pairs; relapse has 1 (PT03).*
+*Plot 2. Treated-minus-control difference in signature score, by donor. Each dot is one donor (mean of its treated samples minus mean of its control samples); circles = diagnosis, triangle = relapse. The dashed line marks no difference. Diagnosis has 3 donor pairs (PT01, PT15, PT16); relapse has 1 (PT03, descriptive only).*
+
+*Plot 2 (left panel, LSC-like score). At diagnosis, the median difference was +0.00793 (range -0.00502 to +0.0137), with an increase in 2 of 3 donors. At relapse (PT03), the difference was -0.00228.*
+
+*Plot 2 (right panel, senescence-associated score). At diagnosis, the median difference was +0.0250 (range +0.0216 to +0.0475), with an increase in 3 of 3 donors. At relapse (PT03), the difference was -0.00258.*
 
 ## Cohort Design and Scoring Context
 
